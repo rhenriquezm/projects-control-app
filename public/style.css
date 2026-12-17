@@ -41,16 +41,16 @@ h1,h2,h3 { margin:0; }
 
 /* Login */
 .login { max-width:360px; margin:14vh auto 0; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:32px; box-shadow:var(--shadow); }
-.login .brand { padding:0 0 18px; font-size:18px; } .login .logo { width:34px; height:34px; }
+.login .brand { padding:0 0 22px; font-size:22px; gap:14px; } .login .logo { width:48px; height:48px; }
 .login h1 { font-size:21px; margin-bottom:4px; }
 .err { color:var(--bad); margin-top:10px; min-height:20px; }
 
 /* Layout */
 .layout { display:grid; grid-template-columns:272px minmax(0,1fr); min-height:100vh; }
 .side { border-right:1px solid var(--line); background:var(--panel); padding:18px 14px; position:sticky; top:0; height:100vh; overflow:auto; display:flex; flex-direction:column; }
-.brand { font-family:"JetBrains Mono",monospace; font-weight:500; font-size:16px; padding:2px 8px 16px; display:flex; align-items:center; gap:10px; }
-.brand b { font-weight:700; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
-.logo { width:28px; height:28px; flex:none; display:block; }
+.brand { font-family:"JetBrains Mono",monospace; font-weight:500; font-size:18px; line-height:1; letter-spacing:-.01em; padding:2px 6px 18px; display:flex; align-items:center; gap:12px; white-space:nowrap; }
+.brand b { font-weight:700; background:linear-gradient(120deg,var(--acc),var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.logo { width:40px; height:40px; flex:none; display:block; }
 .navlabel { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); padding:14px 8px 6px; display:flex; justify-content:space-between; align-items:center; }
 .item { padding:9px 10px; border-radius:11px; cursor:pointer; margin-bottom:2px; border:1px solid transparent; }
 .item:hover { background:var(--panel2); }
