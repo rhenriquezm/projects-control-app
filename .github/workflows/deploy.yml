@@ -1,6 +1,6 @@
 name: Deploy
 
-# Despliega por FTP solo si el CI pasó en main (o manualmente desde la pestaña Actions).
+# Despliega por FTP (sin node_modules: lo gestiona cPanel con "Run NPM Install") solo si el CI pasó en main (o manualmente desde la pestaña Actions).
 on:
   workflow_run:
     workflows: [CI]
@@ -19,15 +19,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-
-      # Por FTP no se puede correr npm en el servidor: se instala aquí y se sube node_modules
-      # (dependencias 100% JavaScript, sin binarios nativos).
-      - run: npm ci --omit=dev
 
       # Passenger reinicia la app cuando cambia tmp/restart.txt; el contenido cambia en cada deploy.
       - run: mkdir -p tmp && echo "${{ github.sha }} $(date -u +%FT%TZ)" > tmp/restart.txt
@@ -49,3 +40,4 @@ jobs:
             tests/**
             .env
             data/**
+            node_modules/**
