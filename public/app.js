@@ -42,47 +42,114 @@
   }
 
   // ---------- Layout ----------
+  const ORDER = ['desarrollo', 'pausado', 'idea', 'produccion', 'terminado'];
+  const ago = (iso) => {
+    const d = Math.floor((Date.now() - new Date(iso)) / 86400000);
+    return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : d < 30 ? `hace ${d} días` : d < 365 ? `hace ${Math.floor(d / 30)} mes${d >= 60 ? 'es' : ''}` : 'hace más de un año';
+  };
+  const badge = (st) => `<span class="badge s-${st}">${LABEL[st]}</span>`;
+
   function render() {
     const p = current();
+    const list = [...state.projects].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
     $app.innerHTML = `<div class="layout"><aside class="side">
-      <div class="top"><h2>Proyectos</h2><button class="primary sm" id="newp">+ Nuevo</button></div>
-      ${state.projects.map((x) => `<div class="item ${x.id === state.sel ? 'active' : ''}" data-id="${x.id}">
-        <div class="n"><span>${esc(x.name)}</span><span class="badge ${x.status}">${LABEL[x.status]}</span></div>
-        <div class="bar"><i style="width:${progressOf(x)}%"></i></div></div>`).join('') || '<div class="empty">Aún no hay proyectos</div>'}
-      <div style="margin-top:20px" class="row"><span class="mute">${esc(state.user)}</span><button class="sm" id="logout">Salir</button></div>
-    </aside><main class="main">${p ? detail(p) : '<div class="empty">Selecciona o crea un proyecto.</div>'}</main></div>`;
+      <div class="brand"><i></i>Control de proyectos</div>
+      <div class="item ${!p ? 'active' : ''}" data-home><div class="l1"><span class="nm">▦ Resumen</span></div></div>
+      <div class="navlabel"><span>Proyectos (${list.length})</span><button class="primary sm" id="newp">+ Nuevo</button></div>
+      ${list.map((x) => `<div class="item ${x.id === state.sel ? 'active' : ''}" data-id="${x.id}">
+        <div class="l1"><span class="dot s-${x.status}" title="${LABEL[x.status]}"></span><span class="nm">${esc(x.name)}</span><span class="pc">${progressOf(x)}%</span></div>
+        <div class="bar"><i style="width:${progressOf(x)}%"></i></div></div>`).join('') || '<div class="empty" style="padding:6px 10px">Aún no hay proyectos</div>'}
+      <div class="sidefoot"><span class="mute">${esc(state.user)}</span><button class="sm" id="logout">Salir</button></div>
+    </aside><main class="main">${p ? detail(p) : dashboard()}</main></div>`;
     bind(p);
+  }
+
+  // ---------- Dashboard ----------
+  function attention() {
+    const out = [];
+    for (const p of state.projects) {
+      const days = Math.floor((Date.now() - new Date(p.updatedAt || p.createdAt)) / 86400000);
+      if (p.status !== 'terminado' && days >= 30) out.push([p, `Sin cambios ${ago(p.updatedAt || p.createdAt)}`]);
+      if (!p.repoUrl) out.push([p, 'Sin repositorio de GitHub']);
+      if (!p.credentials.length) out.push([p, 'Sin accesos guardados']);
+      if (p.status === 'produccion' && !p.prodUrl) out.push([p, 'En producción sin URL']);
+      const act = p.branches.filter((b) => b.status === 'activa').length;
+      if (act > 4) out.push([p, `${act} ramas activas`]);
+      if (p.status === 'desarrollo' && progressOf(p) === 0) out.push([p, 'En desarrollo con 0% de avance']);
+    }
+    // agrupa los motivos por proyecto
+    const g = new Map();
+    for (const [p, t] of out) g.set(p, [...(g.get(p) || []), t]);
+    return [...g.entries()];
+  }
+
+  function dashboard() {
+    const ps = state.projects;
+    if (!ps.length) return `<div class="card hero"><h2>Bienvenido 👋</h2><p class="mute">Aún no tienes proyectos. Crea el primero para guardar sus accesos, ramas y avance.</p><button class="primary" id="np2">+ Nuevo proyecto</button></div>`;
+    const n = (st) => ps.filter((p) => p.status === st).length;
+    const avg = Math.round(ps.reduce((a, p) => a + progressOf(p), 0) / ps.length);
+    const pending = ps.reduce((a, p) => a + p.tasks.filter((t) => !t.done).length, 0);
+    const branches = ps.reduce((a, p) => a + p.branches.filter((b) => b.status === 'activa').length, 0);
+    const creds = ps.reduce((a, p) => a + p.credentials.length, 0);
+    const tile = (k, v, extra = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${extra}</div>`;
+    const byStatus = ORDER.map((st) => [st, n(st)]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(...byStatus.map((x) => x[1]));
+    const sorted = [...ps].sort((a, b) => progressOf(a) - progressOf(b));
+    const alerts = attention();
+    const recent = [...ps].sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)).slice(0, 5);
+
+    return `<div class="pagehead"><div><h1>Resumen</h1><div class="sub mute">${ps.length} proyecto${ps.length === 1 ? '' : 's'} · ${creds} acceso${creds === 1 ? '' : 's'} guardado${creds === 1 ? '' : 's'}</div></div></div>
+    <div class="tiles">
+      ${tile('Avance promedio', `${avg}<small>%</small>`, `<div class="bar"><i style="width:${avg}%"></i></div>`)}
+      ${tile('En desarrollo', n('desarrollo'))}${tile('En producción', n('produccion'))}
+      ${tile('Tareas pendientes', pending)}${tile('Ramas activas', branches)}
+    </div>
+    <div class="cols">
+      <div class="card"><h3>Avance por proyecto <span class="mute" style="font-weight:400">menor avance primero</span></h3>
+        ${sorted.map((p) => `<div class="meter" data-id="${p.id}" title="${esc(p.name)}: ${progressOf(p)}%"><span class="nm"><span class="dot s-${p.status}"></span><span>${esc(p.name)}</span></span>
+          <div class="bar"><i style="width:${progressOf(p)}%"></i></div><span class="pc">${progressOf(p)}%</span></div>`).join('')}</div>
+      <div class="card"><h3>Por estado</h3>
+        ${byStatus.map(([st, c]) => `<div class="meter" style="cursor:default;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) 28px" title="${LABEL[st]}: ${c}">
+          <span class="nm">${badge(st)}</span><div class="bar"><i style="width:${Math.round(100 * c / max)}%"></i></div><span class="pc">${c}</span></div>`).join('')}</div>
+    </div>
+    <div class="cols">
+      <div class="card"><h3>Requiere atención ${alerts.length ? `<span class="badge plain">${alerts.length} proyecto${alerts.length === 1 ? '' : 's'}</span>` : ''}</h3>
+        ${alerts.length ? alerts.slice(0, 6).map(([p, ts]) => `<div class="alert" data-id="${p.id}"><span class="ic" aria-hidden="true">▲</span><div><b>${esc(p.name)}</b><div class="mute">${ts.map(esc).join(' · ')}</div></div></div>`).join('')
+          + (alerts.length > 6 ? `<div class="mute" style="padding-top:8px">y ${alerts.length - 6} proyecto(s) más…</div>` : '') : '<div class="ok">✓ Todo en orden</div>'}</div>
+      <div class="card"><h3>Actividad reciente</h3>
+        ${recent.map((p) => `<div class="act" data-id="${p.id}"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span><span class="mute" style="white-space:nowrap">${ago(p.updatedAt || p.createdAt)}</span></div>`).join('')}</div>
+    </div>`;
   }
 
   function detail(p) {
     const link = (u) => (safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>` : '<span class="mute">—</span>');
     const pr = progressOf(p);
     return `
-    <div class="row" style="justify-content:space-between;margin-bottom:14px">
-      <div><h1 style="margin:0">${esc(p.name)}</h1><span class="badge ${p.status}">${LABEL[p.status]}</span></div>
+    <div class="pagehead"><div><a href="#" data-home class="mute">← Resumen</a><h1 style="margin-top:6px">${esc(p.name)}</h1>
+      <div class="sub">${badge(p.status)}<span class="mute">Actualizado ${ago(p.updatedAt || p.createdAt)}</span></div></div>
       <div class="row"><button id="editp">Editar</button><button class="danger" id="delp">Eliminar</button></div></div>
     <div class="card"><div>${esc(p.description) || '<span class="mute">Sin descripción</span>'}</div>
-      <div class="grid2" style="margin-top:12px">
+      <div class="grid2 links" style="margin-top:12px">
         <div><label>Producción</label>${link(p.prodUrl)}</div><div><label>Staging / pruebas</label>${link(p.stagingUrl)}</div>
         <div><label>Repositorio</label>${link(p.repoUrl)}</div></div></div>
 
     <div class="card"><h3>Avance — ${pr}%<button class="sm" id="addtask">+ Tarea</button></h3>
-      <div class="bar" style="height:10px;margin-bottom:12px"><i style="width:${pr}%"></i></div>
+      <div class="bar big"><i style="width:${pr}%"></i></div>
       ${(p.tasks || []).map((t) => `<div class="task ${t.done ? 'done' : ''}"><input type="checkbox" data-t="${t.id}" ${t.done ? 'checked' : ''}>
         <span style="flex:1">${esc(t.text)}</span><button class="sm danger" data-dt="${t.id}">✕</button></div>`).join('')
         || '<div class="empty">Sin tareas: el avance usa el % manual (edítalo en el proyecto). Agrega tareas para calcularlo automático.</div>'}</div>
 
     <div class="card"><h3>Ramas de GitHub<span class="row"><button class="sm" id="sync">Sincronizar</button><button class="sm" id="addbr">+ Rama</button></span></h3>
-      ${(p.branches || []).map((b) => `<div class="cred" style="grid-template-columns:1fr 110px auto">
+      ${(p.branches || []).map((b) => `<div class="rowitem">
         <div><b class="mono">${esc(b.name)}</b><div class="mute">${esc(b.note)}</div></div>
-        <span class="badge ${b.status === 'eliminada' ? 'eliminada' : ''}">${esc(b.status)}</span>
+        <span class="badge plain ${b.status === 'eliminada' ? 'eliminada' : ''}">${esc(b.status)}</span>
         <span class="row"><button class="sm" data-eb="${b.id}">Editar</button><button class="sm danger" data-db="${b.id}">✕</button></span></div>`).join('')
         || '<div class="empty">Sin ramas. Usa “Sincronizar” (requiere URL de GitHub) o agrégalas a mano.</div>'}</div>
 
     <div class="card"><h3>Accesos y credenciales<button class="sm" id="addc">+ Acceso</button></h3>
       ${(p.credentials || []).map((c) => {
         const shown = state.revealed[c.id];
-        return `<div class="cred"><span class="badge">${LABEL[c.type] || c.type}</span>
+        return `<div class="cred"><span class="badge plain" style="justify-self:start">${LABEL[c.type] || c.type}</span>
         <div><b>${esc(c.label)}</b><div class="mono">${esc(c.host)}${c.port ? ':' + esc(c.port) : ''}</div>
           <div class="mono mute">${c.username ? 'usuario: ' + esc(c.username) : ''}</div>
           ${c.hasPassword ? `<div class="mono">clave: ${shown !== undefined ? esc(shown) : '••••••••'}</div>` : ''}
@@ -129,7 +196,7 @@
 
   async function refresh(keepSel) {
     state.projects = await api('GET', 'projects');
-    if (!keepSel || !current()) state.sel = state.projects.length ? state.projects[0].id : null;
+    if (!keepSel || !current()) state.sel = null;
     render();
   }
   const saveProject = async (p, patch) => { await api('PUT', 'projects/' + p.id, patch); await refresh(true); };
@@ -141,7 +208,10 @@
     $('#newp').onclick = () => modal('Nuevo proyecto', PROJECT_FIELDS(), { status: 'idea', progress: 0 }, async (v) => {
       const np = await api('POST', 'projects', v); await refresh(true); state.sel = np.id; render();
     });
-    $$('.item').forEach((el) => (el.onclick = () => { state.sel = el.dataset.id; state.revealed = {}; render(); }));
+    const go = (id) => { state.sel = id; state.revealed = {}; render(); window.scrollTo(0, 0); };
+    $$('[data-home]').forEach((el) => (el.onclick = (e) => { e.preventDefault(); go(null); }));
+    $$('[data-id]').forEach((el) => (el.onclick = () => go(el.dataset.id)));
+    const np2 = $('#np2'); if (np2) np2.onclick = () => $('#newp').click();
     if (!p) return;
 
     $('#editp').onclick = () => modal('Editar proyecto', PROJECT_FIELDS(), p, (v) => saveProject(p, v));
