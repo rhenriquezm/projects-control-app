@@ -45,7 +45,7 @@
   };
   const ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
   const CRED_ICON = { servidor: 'server', ssh: 'terminal', ftp: 'ftp', panel: 'globe', base_datos: 'database', usuario: 'user', api: 'plug', otro: 'key' };
-  const logo = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg)"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"><rect x="15" y="15" width="14" height="18" rx="3"/><rect x="35" y="15" width="14" height="10" rx="3"/><rect x="35" y="31" width="14" height="18" rx="3"/><rect x="15" y="39" width="14" height="10" rx="3"/></g></svg>';
+  const logo = '<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#lg)"/><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21 9 32l11 11M44 21l11 11-11 11M37 17 27 47"/></g></svg>';
   const brand = `<div class="brand">${logo}<span>sal<b>dev</b>/proyectos</span></div>`;
 
   async function api(method, url, body) {
