@@ -261,16 +261,20 @@
     };
 
     // Tareas
-    $('#addtask').onclick = () => modal('Nueva tarea', [{ k: 'text', l: 'Tarea' }], {}, (v) => saveProject(p, { tasks: [...p.tasks, { text: v.text, done: false }] }));
-    $$('[data-t]').forEach((el) => (el.onchange = () => saveProject(p, { tasks: p.tasks.map((t) => (t.id === el.dataset.t ? { ...t, done: el.checked } : t)) }).catch(fail)));
-    $$('[data-dt]').forEach((el) => (el.onclick = () => saveProject(p, { tasks: p.tasks.filter((t) => t.id !== el.dataset.dt) }).catch(fail)));
+    const op = async (method, url, body) => { await api(method, `projects/${p.id}/${url}`, body); await refresh(true); };
+    $('#addtask').onclick = () => modal('Nueva tarea', [{ k: 'text', l: 'Tarea' }], {}, (v) => op('POST', 'tasks', { text: v.text, done: false }));
+    $$('[data-t]').forEach((el) => (el.onchange = async () => {
+      $$('[data-t]').forEach((x) => (x.disabled = true)); // evita clics a mitad de guardado
+      try { await op('PUT', 'tasks/' + el.dataset.t, { done: el.checked }); } catch (e) { fail(e); await refresh(true); }
+    }));
+    $$('[data-dt]').forEach((el) => (el.onclick = () => op('DELETE', 'tasks/' + el.dataset.dt).catch(fail)));
 
     // Ramas
     const BR = [{ k: 'name', l: 'Rama' }, { k: 'status', l: 'Estado', t: 'select', o: ['activa', 'en revisión', 'mergeada', 'abandonada', 'eliminada'] }, { k: 'note', l: 'Nota' }];
-    $('#addbr').onclick = () => modal('Nueva rama', BR, { status: 'activa' }, (v) => saveProject(p, { branches: [...p.branches, v] }));
+    $('#addbr').onclick = () => modal('Nueva rama', BR, { status: 'activa' }, (v) => op('POST', 'branches', v));
     $$('[data-eb]').forEach((el) => (el.onclick = () => { const b = p.branches.find((x) => x.id === el.dataset.eb);
-      modal('Editar rama', BR, b, (v) => saveProject(p, { branches: p.branches.map((x) => (x.id === b.id ? { ...x, ...v } : x)) })); }));
-    $$('[data-db]').forEach((el) => (el.onclick = () => saveProject(p, { branches: p.branches.filter((x) => x.id !== el.dataset.db) }).catch(fail)));
+      modal('Editar rama', BR, b, (v) => op('PUT', 'branches/' + b.id, v)); }));
+    $$('[data-db]').forEach((el) => (el.onclick = () => op('DELETE', 'branches/' + el.dataset.db).catch(fail)));
     $('#sync').onclick = async (e) => {
       const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Consultando…';
       try { await api('POST', `projects/${p.id}/sync-branches`); await refresh(true); toast('Ramas sincronizadas'); } catch (err) { fail(err); render(); }

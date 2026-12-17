@@ -15,13 +15,13 @@ const env = {
   SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
 };
 
-function call(method, url, body, cookie, csrf = true) {
+function call(method, url, body, cookie, csrf = true, port = PORT) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null;
     const headers = { 'Content-Type': 'application/json' };
     if (csrf) headers['X-Requested-With'] = 'projects-app';
     if (cookie) headers.Cookie = cookie;
-    const req = http.request({ port: PORT, path: '/proyectos/' + url, method, headers }, (res) => {
+    const req = http.request({ port, path: '/proyectos/' + url, method, headers }, (res) => {
       let b = ''; res.on('data', (d) => (b += d));
       res.on('end', () => { let j; try { j = JSON.parse(b); } catch { j = b; } resolve({ status: res.statusCode, body: j, headers: res.headers }); });
     });
@@ -52,6 +52,34 @@ async function main() {
     assert.ok(!JSON.stringify(list.body).includes('s3cr3t'), 'la clave no debe salir en el listado');
     assert.ok(!fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8').includes('s3cr3t'), 'la clave no debe estar en claro en disco');
     assert.strictEqual((await call('GET', `api/projects/${p.id}/credentials/${c.id}/secret`, null, cookie)).body.password, 's3cr3t!');
+
+    // --- Varios procesos (como Passenger) comparten los mismos datos: nada debe perderse ---
+    const PORT2 = PORT + 1;
+    const srv2 = spawn('node', ['app.js'], { cwd: root, env: { ...env, PORT: String(PORT2) }, stdio: 'inherit' });
+    try {
+      for (let i = 0; i < 30; i++) { try { await call('GET', '', null, null, true, PORT2); break; } catch { await wait(200); } }
+      const login2 = await call('POST', 'api/login', { username: 'admin', password: 'claveSegura123' }, null, true, PORT2);
+      const cookie2 = login2.headers['set-cookie'][0].split(';')[0];
+      const t = (m, u, b, ck, port) => call(m, `api/projects/${p.id}/${u}`, b, ck, true, port);
+
+      // A crea 2 tareas; B (que arrancó antes de que existieran) marca una y crea otra; A marca la otra
+      const t1 = (await t('POST', 'tasks', { text: 'uno' }, cookie, PORT)).body.tasks[0];
+      await t('POST', 'tasks', { text: 'dos' }, cookie, PORT);
+      await t('PUT', 'tasks/' + t1.id, { done: true }, cookie2, PORT2);
+      await t('POST', 'tasks', { text: 'tres' }, cookie2, PORT2);
+      await t('POST', 'branches', { name: 'main' }, cookie, PORT);
+      const finalA = (await call('GET', 'api/projects', null, cookie, true, PORT)).body.find((x) => x.id === p.id);
+      const finalB = (await call('GET', 'api/projects', null, cookie2, true, PORT2)).body.find((x) => x.id === p.id);
+      for (const f of [finalA, finalB]) {
+        assert.deepStrictEqual(f.tasks.map((x) => x.text), ['uno', 'dos', 'tres'], 'las tareas no deben perderse entre procesos');
+        assert.strictEqual(f.tasks[0].done, true);
+        assert.strictEqual(f.branches.length, 1);
+      }
+      // borrar y editar
+      await t('DELETE', 'tasks/' + t1.id, null, cookie2, PORT2);
+      const after = (await call('GET', 'api/projects', null, cookie, true, PORT)).body.find((x) => x.id === p.id);
+      assert.deepStrictEqual(after.tasks.map((x) => x.text), ['dos', 'tres']);
+    } finally { srv2.kill(); }
     console.log('OK: smoke test');
   } finally { srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 }

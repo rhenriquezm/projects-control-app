@@ -126,14 +126,6 @@ function applyProjectFields(p, b) {
   if ('status' in b && STATUSES.includes(b.status)) p.status = b.status;
   if ('progress' in b) p.progress = Math.max(0, Math.min(100, parseInt(b.progress, 10) || 0));
   for (const k of ['repoUrl', 'prodUrl', 'stagingUrl', 'notes']) if (k in b) p[k] = str(b[k], k === 'notes' ? 10000 : 500);
-  if (Array.isArray(b.tasks)) {
-    p.tasks = b.tasks.slice(0, 200).map((t) => ({ id: str(t.id, 32) || id(), text: str(t.text, 300), done: !!t.done }));
-  }
-  if (Array.isArray(b.branches)) {
-    p.branches = b.branches.slice(0, 200).map((x) => ({
-      id: str(x.id, 32) || id(), name: str(x.name, 200), status: str(x.status, 30) || 'activa', note: str(x.note, 500),
-    }));
-  }
 }
 function findProject(req, res) {
   const p = store.db.projects.find((x) => x.id === req.params.pid);
@@ -172,6 +164,42 @@ router.delete('/api/projects/:pid', auth, (req, res) => {
   store.save();
   res.json({ ok: true });
 });
+
+// ---------- Tareas y ramas (operaciones individuales: nunca se reemplaza la lista completa) ----------
+function listRoutes(kind, make, patch) {
+  router.post(`/api/projects/:pid/${kind}`, auth, (req, res) => {
+    const p = findProject(req, res); if (!p) return;
+    const item = make(req.body || {});
+    if (!item.text && !item.name) return res.status(400).json({ error: 'Falta el texto o el nombre' });
+    if (p[kind].length >= 200) return res.status(400).json({ error: 'Límite de 200 elementos' });
+    p[kind].push(item);
+    p.updatedAt = new Date().toISOString();
+    store.save();
+    res.status(201).json(publicProject(p));
+  });
+  router.put(`/api/projects/:pid/${kind}/:iid`, auth, (req, res) => {
+    const p = findProject(req, res); if (!p) return;
+    const item = p[kind].find((x) => x.id === req.params.iid);
+    if (!item) return res.status(404).json({ error: 'No encontrado' });
+    patch(item, req.body || {});
+    p.updatedAt = new Date().toISOString();
+    store.save();
+    res.json(publicProject(p));
+  });
+  router.delete(`/api/projects/:pid/${kind}/:iid`, auth, (req, res) => {
+    const p = findProject(req, res); if (!p) return;
+    p[kind] = p[kind].filter((x) => x.id !== req.params.iid);
+    p.updatedAt = new Date().toISOString();
+    store.save();
+    res.json(publicProject(p));
+  });
+}
+listRoutes('tasks',
+  (b) => ({ id: id(), text: str(b.text, 300).trim(), done: !!b.done }),
+  (t, b) => { if ('text' in b) t.text = str(b.text, 300).trim() || t.text; if ('done' in b) t.done = !!b.done; });
+listRoutes('branches',
+  (b) => ({ id: id(), name: str(b.name, 200).trim(), status: str(b.status, 30) || 'activa', note: str(b.note, 500) }),
+  (x, b) => { if ('name' in b) x.name = str(b.name, 200).trim() || x.name; if ('status' in b) x.status = str(b.status, 30) || x.status; if ('note' in b) x.note = str(b.note, 500); });
 
 // ---------- Credenciales ----------
 function applyCred(c, b) {
@@ -217,10 +245,13 @@ router.get('/api/projects/:pid/credentials/:cid/secret', auth, (req, res) => {
 
 // ---------- Ramas de GitHub ----------
 router.post('/api/projects/:pid/sync-branches', auth, async (req, res) => {
-  const p = findProject(req, res); if (!p) return;
+  const first = findProject(req, res); if (!first) return;
   try {
-    const names = await fetchBranches(p.repoUrl);
-    const known = new Map(p.branches.map((b) => [b.name, b]));
+    const names = await fetchBranches(first.repoUrl);
+    // Tras esperar a GitHub, los datos pudieron cambiar: se vuelve a leer el proyecto antes de modificarlo
+    const p = store.db.projects.find((x) => x.id === req.params.pid);
+    if (!p) return res.status(404).json({ error: 'Proyecto no encontrado' });
+    const known = new Set(p.branches.map((b) => b.name));
     for (const n of names) if (!known.has(n)) p.branches.push({ id: id(), name: n, status: 'activa', note: '' });
     for (const b of p.branches) if (!names.includes(b.name) && b.status === 'activa') b.status = 'eliminada';
     p.updatedAt = new Date().toISOString();
