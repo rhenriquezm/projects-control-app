@@ -13,6 +13,17 @@ if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16 || pro
 }
 decrypt(encrypt('test')); // falla temprano si ENCRYPTION_KEY es inválida
 
+// Primer usuario sin terminal: si no hay usuarios y existen ADMIN_USER / ADMIN_PASSWORD, se crea al arrancar.
+if (!store.db.users.length && process.env.ADMIN_USER && process.env.ADMIN_PASSWORD) {
+  if (process.env.ADMIN_PASSWORD.length < 10) {
+    console.error('ADMIN_PASSWORD debe tener al menos 10 caracteres; no se creó el usuario.');
+  } else {
+    store.db.users.push({ id: id(), username: process.env.ADMIN_USER.trim().toLowerCase(), hash: bcrypt.hashSync(process.env.ADMIN_PASSWORD, 12) });
+    store.save();
+    console.log('Usuario inicial creado. Ya puedes borrar ADMIN_USER y ADMIN_PASSWORD de las variables de entorno.');
+  }
+}
+
 const BASE = ('/' + (process.env.BASE_PATH || '/').replace(/^\/+|\/+$/g, '')).replace(/^\/$/, '');
 const SECURE = process.env.COOKIE_SECURE !== 'false';
 const SESSION_MS = 12 * 60 * 60 * 1000;

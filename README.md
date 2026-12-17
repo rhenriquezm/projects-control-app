@@ -22,5 +22,5 @@ npm start                 # http://localhost:3000/proyectos/
 ## Deploy en cPanel (saldev.cl/proyectos)
 1. Sube/clona el repo en `~/projects-control-app` (Application root), startup file `app.js`, URL `saldev.cl/proyectos`.
 2. Crea `.env` en el servidor (BASE_PATH=/proyectos, COOKIE_SECURE=true, secretos nuevos).
-3. Primer deploy: ejecuta el workflow (Actions → Deploy → Run workflow). Luego crea tu usuario con `npm run create-user` (terminal de cPanel, o "Run JS script" en la pantalla de la app Node si no tienes SSH). Cada vez que cambie `package.json`, pulsa "Run NPM Install" en Setup Node.js App; el resto de deploys solo necesitan el reinicio automático.
+3. Primer deploy: ejecuta el workflow (Actions → Deploy → Run workflow). Luego crea tu usuario: con `npm run create-user` (terminal), o sin terminal definiendo `ADMIN_USER` y `ADMIN_PASSWORD` (mín. 10 caracteres) en las variables de entorno y reiniciando; la app crea el usuario si no existe ninguno. Después borra esas dos variables. Cada vez que cambie `package.json`, pulsa "Run NPM Install" en Setup Node.js App; el resto de deploys solo necesitan el reinicio automático.
 4. Restart. **Respalda `.env` y `data/db.json`**: sin ENCRYPTION_KEY no se recuperan las claves.
