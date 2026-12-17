@@ -1,0 +1,51 @@
+name: Deploy
+
+# Despliega por FTP solo si el CI pasó en main (o manualmente desde la pestaña Actions).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy-production
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Por FTP no se puede correr npm en el servidor: se instala aquí y se sube node_modules
+      # (dependencias 100% JavaScript, sin binarios nativos).
+      - run: npm ci --omit=dev
+
+      # Passenger reinicia la app cuando cambia tmp/restart.txt; el contenido cambia en cada deploy.
+      - run: mkdir -p tmp && echo "${{ github.sha }} $(date -u +%FT%TZ)" > tmp/restart.txt
+
+      - name: Subir por FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_HOST }}
+          username: ${{ secrets.FTP_USER }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          port: ${{ secrets.FTP_PORT || 21 }}
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          server-dir: ${{ secrets.FTP_DIR }}
+          # Nunca se sube ni se borra el .env ni los datos del servidor
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            tests/**
+            .env
+            data/**

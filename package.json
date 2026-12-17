@@ -1,0 +1,20 @@
+{
+  "name": "projects-control-app",
+  "version": "1.0.0",
+  "description": "Panel personal para controlar proyectos, accesos, ramas y avance",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "test": "node tests/smoke.js",
+    "create-user": "node scripts/create-user.js"
+  },
+  "engines": {
+    "node": ">=14"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}
