@@ -109,9 +109,18 @@ h1,h2,h3 { margin:0; }
 .cred .mono { font-size:13px; word-break:break-all; }
 .rowitem { border-top:1px solid var(--line); padding:10px 0; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; }
 .rowitem:first-of-type { border-top:0; padding-top:0; }
-.task { display:flex; gap:10px; align-items:center; padding:5px 0; } .task input[type=checkbox] { width:16px; height:16px; accent-color:var(--acc); }
-.task select.tstate { width:auto; padding:3px 8px; font-size:12px; flex:none; } .task.doing select.tstate { border-color:var(--st-desarrollo); } .task.done select.tstate { border-color:var(--st-produccion); }
-.task.done span { text-decoration:line-through; color:var(--mute); }
+/* Tareas: filas compactas con separador, estado como píldora y acciones discretas */
+.task { display:flex; gap:12px; align-items:center; padding:9px 0; border-top:1px solid var(--line); font-size:14px; line-height:1.45; }
+.task:first-of-type { border-top:0; }
+.task > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.task select.tstate { width:92px; flex:none; padding:3px 24px 3px 10px; font-size:12px; font-weight:600; border-radius:20px; background-color:transparent; cursor:pointer; color:var(--mute); }
+.task.todo select.tstate { border-color:var(--line2); }
+.task.doing select.tstate { border-color:var(--st-desarrollo); color:var(--st-desarrollo); }
+.task.done select.tstate { border-color:var(--st-produccion); color:var(--st-produccion); }
+.task.done > span { color:var(--mute); text-decoration:line-through; text-decoration-color:var(--line2); }
+.task button.sm { flex:none; width:28px; height:28px; padding:0; background:transparent; border-color:transparent; color:var(--mute); }
+.task button.sm:hover { border-color:var(--line2); color:var(--text); } .task button.sm.danger:hover { border-color:var(--bad); color:var(--bad); }
+.task button.sm svg { width:15px; height:15px; }
 .links > div { min-width:0; overflow-wrap:anywhere; }
 .big { height:10px; margin:0 0 14px; }
 
