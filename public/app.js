@@ -55,7 +55,7 @@
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 && url !== 'login') { state.user = null; renderLogin(); throw new Error('Sesión expirada'); }
+    if (res.status === 401 && url !== 'login' && url !== 'password') { state.user = null; renderLogin(); throw new Error('Sesión expirada'); }
     if (!res.ok) throw new Error(data.error || 'Error ' + res.status);
     return data;
   }
@@ -100,7 +100,7 @@
       ${list.map((x) => `<div class="item ${x.id === state.sel ? 'active' : ''}" data-id="${x.id}">
         <div class="l1"><span class="dot s-${x.status}" title="${LABEL[x.status]}"></span><span class="nm">${esc(x.name)}</span><span class="pc">${progressOf(x)}%</span></div>
         <div class="bar"><i style="width:${progressOf(x)}%"></i></div></div>`).join('') || '<div class="empty" style="padding:6px 10px">Aún no hay proyectos</div>'}
-      <div class="sidefoot"><span class="mute">${esc(state.user)}</span><button class="sm" id="logout">${ico("logout")}Salir</button></div>
+      <div class="sidefoot"><span class="mute">${esc(state.user)}</span><span class="row"><button class="sm" id="chpw" aria-label="Cambiar contraseña" title="Cambiar contraseña">${ico("key")}</button><button class="sm" id="logout">${ico("logout")}Salir</button></span></div>
     </aside><main class="main">${p ? detail(p) : dashboard()}</main></div>`;
     bind(p);
   }
@@ -209,7 +209,7 @@
       const v = values[f.k] == null ? '' : values[f.k];
       if (f.t === 'select') return `<select name="${f.k}">${f.o.map((o) => `<option value="${o}" ${o === v ? 'selected' : ''}>${esc(LABEL[o] || o)}</option>`).join('')}</select>`;
       if (f.t === 'area') return `<textarea name="${f.k}">${esc(v)}</textarea>`;
-      return `<input name="${f.k}" type="${f.t || 'text'}" value="${f.t === 'password' ? '' : esc(v)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''} ${f.t === 'number' ? 'min="0" max="100"' : ''} autocomplete="off">`;
+      return `<input name="${f.k}" type="${f.t || 'text'}" value="${f.t === 'password' ? '' : esc(v)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''} ${f.t === 'number' ? 'min="0" max="100"' : ''} autocomplete="${esc(f.ac || 'off')}">`;
     };
     bg.innerHTML = `<form class="modal"><h3 style="font-size:16px;margin:0 0 6px">${esc(title)}</h3>
       ${fields.map((f) => `<label>${esc(f.l)}</label>${inp(f)}`).join('')}${extra || ''}
@@ -246,6 +246,15 @@
   function bind(p) {
     const $ = (s) => $app.querySelector(s), $$ = (s) => $app.querySelectorAll(s);
     $('#logout').onclick = async () => { await api('POST', 'logout'); state.user = null; state.revealed = {}; renderLogin(); };
+    $('#chpw').onclick = () => modal('Cambiar contraseña', [
+      { k: 'currentPassword', l: 'Contraseña actual', t: 'password', ac: 'current-password' },
+      { k: 'newPassword', l: 'Nueva contraseña (mínimo 10 caracteres)', t: 'password', ac: 'new-password' },
+      { k: 'repeat', l: 'Repetir nueva contraseña', t: 'password', ac: 'new-password' }], {}, async (v) => {
+      if (v.newPassword.length < 10) throw new Error('La nueva contraseña debe tener al menos 10 caracteres');
+      if (v.newPassword !== v.repeat) throw new Error('Las contraseñas nuevas no coinciden');
+      await api('POST', 'password', { currentPassword: v.currentPassword, newPassword: v.newPassword });
+      toast('Contraseña actualizada');
+    });
     $('#newp').onclick = () => modal('Nuevo proyecto', PROJECT_FIELDS(), { status: 'idea', progress: 0 }, async (v) => {
       const np = await api('POST', 'projects', v); await refresh(true); state.sel = np.id; render();
     });

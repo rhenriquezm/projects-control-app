@@ -105,6 +105,24 @@ async function scenario(mode) {
       const after = (await call('GET', 'api/projects', null, cookie, true, PORT)).body.find((x) => x.id === p.id);
       assert.deepStrictEqual(after.tasks.map((x) => x.text), ['dos', 'tres']);
     } finally { srv2.kill(); }
+
+    // --- Cambio de contraseña ---
+    const pw = (b, ck = cookie) => call('POST', 'api/password', b, ck);
+    assert.strictEqual((await call('POST', 'api/password', { currentPassword: 'x', newPassword: 'otraClave12345' })).status, 401, 'sin sesión');
+    assert.strictEqual((await pw({ currentPassword: 'incorrecta', newPassword: 'otraClave12345' })).status, 401, 'actual incorrecta');
+    assert.strictEqual((await pw({ currentPassword: 'claveSegura123', newPassword: 'corta' })).status, 400, 'nueva corta');
+    assert.strictEqual((await pw({ currentPassword: 'claveSegura123', newPassword: 'x'.repeat(73) })).status, 400, 'nueva demasiado larga');
+    assert.strictEqual((await pw({ currentPassword: 'claveSegura123', newPassword: 'claveSegura123' })).status, 400, 'nueva igual a la actual');
+    assert.strictEqual((await pw({ currentPassword: 'claveSegura123' })).status, 400, 'falta la nueva');
+    const ch = await pw({ currentPassword: 'claveSegura123', newPassword: 'otraClave12345' });
+    assert.strictEqual(ch.status, 200, 'cambio exitoso');
+    const cookieNew = ch.headers['set-cookie'][0].split(';')[0];
+    assert.strictEqual((await call('GET', 'api/me', null, cookie)).status, 401, 'la cookie anterior deja de valer');
+    assert.strictEqual((await call('GET', 'api/me', null, cookieNew)).status, 200, 'la cookie nueva vale');
+    assert.strictEqual((await call('POST', 'api/login', { username: 'admin', password: 'claveSegura123' })).status, 401, 'la clave vieja ya no entra');
+    assert.strictEqual((await call('POST', 'api/login', { username: 'admin', password: 'otraClave12345' })).status, 200, 'la clave nueva entra');
+    for (let i = 0; i < 8; i++) assert.strictEqual((await pw({ currentPassword: 'mala' + i, newPassword: 'otraClave99999' }, cookieNew)).status, 401);
+    assert.strictEqual((await pw({ currentPassword: 'mala', newPassword: 'otraClave99999' }, cookieNew)).status, 429, 'límite de intentos');
     console.log('OK: smoke test (' + mode + ')');
   } finally { srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 }

@@ -41,8 +41,10 @@ const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
 function parseCookies(req) {
   return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split(/=(.*)/s).slice(0, 2)).filter((p) => p[0]));
 }
-function setSession(res, userId) {
-  const payload = Buffer.from(JSON.stringify({ u: userId, e: Date.now() + SESSION_MS })).toString('base64url');
+// Identificador derivado del hash de la contraseña: al cambiarla, las cookies anteriores dejan de valer (nunca se incluye el hash)
+const pwStamp = (hash) => sign('pw:' + hash).slice(0, 16);
+function setSession(res, user) {
+  const payload = Buffer.from(JSON.stringify({ u: user.id, p: pwStamp(user.hash), e: Date.now() + SESSION_MS })).toString('base64url');
   res.cookie('sid', payload + '.' + sign(payload), {
     httpOnly: true, sameSite: 'strict', secure: SECURE, path: BASE || '/', maxAge: SESSION_MS,
   });
@@ -53,7 +55,9 @@ async function currentUser(req) {
   let s;
   try { s = JSON.parse(Buffer.from(payload, 'base64url').toString()); } catch { return null; }
   if (!s || s.e < Date.now()) return null;
-  return store.findUserById(String(s.u));
+  const user = await store.findUserById(String(s.u));
+  if (!user || typeof s.p !== 'string' || !safeEqual(s.p, pwStamp(user.hash))) return null;
+  return user;
 }
 
 // CSRF: las mutaciones exigen un header personalizado (además de SameSite=Strict)
@@ -83,7 +87,7 @@ router.post('/api/login', ah(async (req, res) => {
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
   }
   attempts.delete(ip);
-  setSession(res, user.id);
+  setSession(res, user);
   res.json({ username: user.username });
 }));
 router.post('/api/logout', (req, res) => {
@@ -98,6 +102,25 @@ const auth = ah(async (req, res, next) => {
   next();
 });
 router.get('/api/me', auth, (req, res) => res.json({ username: req.user.username }));
+
+// Cambio de contraseña: exige la actual; comparte el límite de intentos fallidos con el login
+router.post('/api/password', auth, ah(async (req, res) => {
+  const ip = req.ip;
+  if (rateLimited(ip)) return res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos.' });
+  const { currentPassword, newPassword } = req.body || {};
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') return res.status(400).json({ error: 'Datos inválidos' });
+  if (!bcrypt.compareSync(currentPassword, req.user.hash)) {
+    attempts.get(ip).push(Date.now());
+    return res.status(401).json({ error: 'La contraseña actual es incorrecta' });
+  }
+  if (newPassword.length < 10) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 10 caracteres' });
+  if (Buffer.byteLength(newPassword, 'utf8') > 72) return res.status(400).json({ error: 'La nueva contraseña es demasiado larga (máximo 72 bytes)' });
+  if (newPassword === currentPassword) return res.status(400).json({ error: 'La nueva contraseña debe ser distinta de la actual' });
+  const hash = bcrypt.hashSync(newPassword, 12);
+  await store.updateUserHash(req.user.id, hash);
+  setSession(res, { id: req.user.id, hash });
+  res.json({ ok: true });
+}));
 
 // ---------- Helpers de proyectos ----------
 const str = (v, max = 2000) => (v == null ? '' : String(v).slice(0, max));
