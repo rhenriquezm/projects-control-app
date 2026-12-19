@@ -111,6 +111,7 @@ router.get('/api/me', auth, (req, res) => res.json({ username: req.user.username
 // ---------- Helpers de proyectos ----------
 const str = (v, max = 2000) => (v == null ? '' : String(v).slice(0, max));
 const STATUSES = ['idea', 'desarrollo', 'pausado', 'produccion', 'terminado'];
+const TASK_STATES = ['todo', 'doing', 'done'];
 const CRED_TYPES = ['servidor', 'ssh', 'ftp', 'panel', 'base_datos', 'usuario', 'api', 'otro'];
 
 function publicCred(c) {
@@ -134,7 +135,7 @@ function findProject(req, res) {
 }
 
 // ---------- API de proyectos ----------
-router.get('/api/meta', auth, (req, res) => res.json({ statuses: STATUSES, credTypes: CRED_TYPES }));
+router.get('/api/meta', auth, (req, res) => res.json({ statuses: STATUSES, taskStates: TASK_STATES, credTypes: CRED_TYPES }));
 router.get('/api/projects', auth, (req, res) => res.json(store.db.projects.map(publicProject)));
 
 router.post('/api/projects', auth, (req, res) => {
@@ -194,9 +195,15 @@ function listRoutes(kind, make, patch) {
     res.json(publicProject(p));
   });
 }
+// El estado de la tarea es todo | doing | done; `done` se mantiene como derivado por compatibilidad con datos antiguos
+const setTaskState = (t, st) => { t.status = st; t.done = st === 'done'; };
 listRoutes('tasks',
-  (b) => ({ id: id(), text: str(b.text, 300).trim(), done: !!b.done }),
-  (t, b) => { if ('text' in b) t.text = str(b.text, 300).trim() || t.text; if ('done' in b) t.done = !!b.done; });
+  (b) => { const t = { id: id(), text: str(b.text, 300).trim() }; setTaskState(t, TASK_STATES.includes(b.status) ? b.status : b.done ? 'done' : 'todo'); return t; },
+  (t, b) => {
+    if ('text' in b) t.text = str(b.text, 300).trim() || t.text;
+    if (TASK_STATES.includes(b.status)) setTaskState(t, b.status);
+    else if ('done' in b) setTaskState(t, !!b.done ? 'done' : 'todo');
+  });
 listRoutes('branches',
   (b) => ({ id: id(), name: str(b.name, 200).trim(), status: str(b.status, 30) || 'activa', note: str(b.note, 500) }),
   (x, b) => { if ('name' in b) x.name = str(b.name, 200).trim() || x.name; if ('status' in b) x.status = str(b.status, 30) || x.status; if ('note' in b) x.note = str(b.note, 500); });

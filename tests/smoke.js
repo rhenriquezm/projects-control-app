@@ -75,6 +75,17 @@ async function main() {
         assert.strictEqual(f.tasks[0].done, true);
         assert.strictEqual(f.branches.length, 1);
       }
+      // estados de tarea: todo -> doing -> done, edición de texto, y estados inválidos ignorados
+      assert.strictEqual(finalA.tasks[1].status, 'todo');
+      assert.strictEqual(finalA.tasks[0].status, 'done', 'done:true antiguo se traduce a status done');
+      const t2 = finalA.tasks[1];
+      let r = await t('PUT', 'tasks/' + t2.id, { status: 'doing' }, cookie, PORT);
+      assert.strictEqual(r.body.tasks[1].status, 'doing'); assert.strictEqual(r.body.tasks[1].done, false);
+      r = await t('PUT', 'tasks/' + t2.id, { status: 'invalido' }, cookie, PORT);
+      assert.strictEqual(r.body.tasks[1].status, 'doing');
+      r = await t('PUT', 'tasks/' + t2.id, { text: 'dos editada', status: 'done' }, cookie, PORT);
+      assert.strictEqual(r.body.tasks[1].text, 'dos editada'); assert.strictEqual(r.body.tasks[1].done, true);
+      await t('PUT', 'tasks/' + t2.id, { status: 'todo', text: 'dos' }, cookie, PORT);
       // borrar y editar
       await t('DELETE', 'tasks/' + t1.id, null, cookie2, PORT2);
       const after = (await call('GET', 'api/projects', null, cookie, true, PORT)).body.find((x) => x.id === p.id);

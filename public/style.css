@@ -110,6 +110,7 @@ h1,h2,h3 { margin:0; }
 .rowitem { border-top:1px solid var(--line); padding:10px 0; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; }
 .rowitem:first-of-type { border-top:0; padding-top:0; }
 .task { display:flex; gap:10px; align-items:center; padding:5px 0; } .task input[type=checkbox] { width:16px; height:16px; accent-color:var(--acc); }
+.task select.tstate { width:auto; padding:3px 8px; font-size:12px; flex:none; } .task.doing select.tstate { border-color:var(--st-desarrollo); } .task.done select.tstate { border-color:var(--st-produccion); }
 .task.done span { text-decoration:line-through; color:var(--mute); }
 .links > div { min-width:0; overflow-wrap:anywhere; }
 .big { height:10px; margin:0 0 14px; }

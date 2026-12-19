@@ -5,7 +5,7 @@
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
-  const LABEL = { idea: 'Idea', desarrollo: 'En desarrollo', pausado: 'Pausado', produccion: 'En producción', terminado: 'Terminado',
+  const LABEL = { todo: 'To do', doing: 'Doing', done: 'Done', idea: 'Idea', desarrollo: 'En desarrollo', pausado: 'Pausado', produccion: 'En producción', terminado: 'Terminado',
     servidor: 'Servidor', ssh: 'SSH', ftp: 'FTP', panel: 'Panel', base_datos: 'Base de datos', usuario: 'Usuario', api: 'API', otro: 'Otro' };
 
   // ---------- Íconos (trazos estilo Lucide) ----------
@@ -65,7 +65,8 @@
   }
   const fail = (e) => alert(e.message);
   const current = () => state.projects.find((p) => p.id === state.sel);
-  const progressOf = (p) => (p.tasks && p.tasks.length ? Math.round(100 * p.tasks.filter((t) => t.done).length / p.tasks.length) : p.progress || 0);
+  const tstate = (t) => t.status || (t.done ? 'done' : 'todo');
+  const progressOf = (p) => (p.tasks && p.tasks.length ? Math.round(100 * p.tasks.filter((t) => tstate(t) === 'done').length / p.tasks.length) : p.progress || 0);
 
   // ---------- Login ----------
   function renderLogin() {
@@ -128,7 +129,7 @@
     if (!ps.length) return `<div class="card hero"><h2>Bienvenido</h2><p class="mute">Aún no tienes proyectos. Crea el primero para guardar sus accesos, ramas y avance.</p><button class="primary" id="np2">${ico("plus")}Nuevo proyecto</button></div>`;
     const n = (st) => ps.filter((p) => p.status === st).length;
     const avg = Math.round(ps.reduce((a, p) => a + progressOf(p), 0) / ps.length);
-    const pending = ps.reduce((a, p) => a + p.tasks.filter((t) => !t.done).length, 0);
+    const pending = ps.reduce((a, p) => a + p.tasks.filter((t) => tstate(t) !== 'done').length, 0);
     const branches = ps.reduce((a, p) => a + p.branches.filter((b) => b.status === 'activa').length, 0);
     const creds = ps.reduce((a, p) => a + p.credentials.length, 0);
     const tile = (k, v, extra = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${extra}</div>`;
@@ -175,8 +176,8 @@
 
     <div class="card"><h3><span class="row" style="gap:8px">${ico("tasks")}Avance — ${pr}%</span><button class="sm" id="addtask">${ico("plus")}Tarea</button></h3>
       <div class="bar big"><i style="width:${pr}%"></i></div>
-      ${(p.tasks || []).map((t) => `<div class="task ${t.done ? 'done' : ''}"><input type="checkbox" data-t="${t.id}" ${t.done ? 'checked' : ''}>
-        <span style="flex:1">${esc(t.text)}</span><button class="sm danger" data-dt="${t.id}" aria-label="Quitar tarea">${ico("x")}</button></div>`).join('')
+      ${(p.tasks || []).map((t) => `<div class="task ${tstate(t)}"><select class="tstate" data-t="${t.id}" aria-label="Estado de la tarea">${['todo', 'doing', 'done'].map((o) => `<option value="${o}" ${o === tstate(t) ? 'selected' : ''}>${LABEL[o]}</option>`).join('')}</select>
+        <span style="flex:1">${esc(t.text)}</span><button class="sm" data-et="${t.id}" aria-label="Editar tarea">${ico("edit")}</button><button class="sm danger" data-dt="${t.id}" aria-label="Quitar tarea">${ico("x")}</button></div>`).join('')
         || '<div class="empty">Sin tareas: el avance usa el % manual (edítalo en el proyecto). Agrega tareas para calcularlo automático.</div>'}</div>
 
     <div class="card"><h3><span class="row" style="gap:8px">${ico("branch")}Ramas de GitHub</span><span class="row"><button class="sm" id="sync">${ico("refresh")}Sincronizar</button><button class="sm" id="addbr">${ico("plus")}Rama</button></span></h3>
@@ -262,11 +263,14 @@
 
     // Tareas
     const op = async (method, url, body) => { await api(method, `projects/${p.id}/${url}`, body); await refresh(true); };
-    $('#addtask').onclick = () => modal('Nueva tarea', [{ k: 'text', l: 'Tarea' }], {}, (v) => op('POST', 'tasks', { text: v.text, done: false }));
+    $('#addtask').onclick = () => modal('Nueva tarea', [{ k: 'text', l: 'Tarea' }], {}, (v) => op('POST', 'tasks', { text: v.text, status: 'todo' }));
     $$('[data-t]').forEach((el) => (el.onchange = async () => {
       $$('[data-t]').forEach((x) => (x.disabled = true)); // evita clics a mitad de guardado
-      try { await op('PUT', 'tasks/' + el.dataset.t, { done: el.checked }); } catch (e) { fail(e); await refresh(true); }
+      try { await op('PUT', 'tasks/' + el.dataset.t, { status: el.value }); } catch (e) { fail(e); await refresh(true); }
     }));
+    $$('[data-et]').forEach((el) => (el.onclick = () => { const t = p.tasks.find((x) => x.id === el.dataset.et);
+      modal('Editar tarea', [{ k: 'text', l: 'Tarea' }, { k: 'status', l: 'Estado', t: 'select', o: ['todo', 'doing', 'done'] }], { text: t.text, status: tstate(t) },
+        (v) => op('PUT', 'tasks/' + t.id, v)); }));
     $$('[data-dt]').forEach((el) => (el.onclick = () => op('DELETE', 'tasks/' + el.dataset.dt).catch(fail)));
 
     // Ramas
