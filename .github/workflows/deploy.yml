@@ -37,6 +37,7 @@ jobs:
             **/.git*
             **/.git*/**
             .github/**
+            .claude/**
             tests/**
             .env
             data/**
