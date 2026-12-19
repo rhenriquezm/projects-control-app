@@ -5,7 +5,7 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "test": "node tests/smoke.js",
+    "test": "node tests/smoke.js && node tests/migrate.js",
     "create-user": "node scripts/create-user.js"
   },
   "engines": {
@@ -15,6 +15,7 @@
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.4.5",
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "mysql2": "^3.27.0"
   }
 }

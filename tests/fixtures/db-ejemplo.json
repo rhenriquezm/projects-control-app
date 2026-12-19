@@ -1,0 +1,27 @@
+{
+  "users": [
+    { "id": "aaaaaaaaaaaaaaa1", "username": "admin", "hash": "$2a$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ0123456" }
+  ],
+  "projects": [
+    {
+      "id": "bbbbbbbbbbbbbbb1", "name": "Proyecto ñandú 🚀", "description": "Descripción de ejemplo", "status": "desarrollo", "progress": 40,
+      "repoUrl": "https://github.com/ejemplo/repo", "prodUrl": "https://ejemplo.test", "stagingUrl": "", "notes": "notas\ncon 'comillas' y \"dobles\"",
+      "tasks": [
+        { "id": "ccccccccccccccc1", "text": "tarea antigua hecha", "done": true },
+        { "id": "ccccccccccccccc2", "text": "tarea antigua pendiente", "done": false },
+        { "id": "ccccccccccccccc3", "text": "tarea nueva en curso", "status": "doing", "done": false },
+        { "id": "ccccccccccccccc4", "text": "tarea nueva hecha", "status": "done", "done": true }
+      ],
+      "branches": [
+        { "id": "ddddddddddddddd1", "name": "main", "status": "activa", "note": "" },
+        { "id": "ddddddddddddddd2", "name": "Main", "status": "eliminada", "note": "distingue mayúsculas" }
+      ],
+      "credentials": [
+        { "id": "eeeeeeeeeeeeeee1", "type": "ssh", "label": "VPS", "host": "ejemplo.test", "port": "22", "username": "deploy", "secret": "v1:FAKEIV==:FAKETAG==:FAKEDATA==", "notes": "" },
+        { "id": "eeeeeeeeeeeeeee2", "type": "otro", "label": "Sin clave", "host": "", "port": "", "username": "", "secret": "", "notes": "" }
+      ],
+      "createdAt": "2025-01-10T12:00:00.000Z", "updatedAt": "2025-02-01T08:30:00.000Z"
+    },
+    { "id": "bbbbbbbbbbbbbbb2", "name": "Vacío", "status": "idea", "progress": 0, "tasks": [], "branches": [], "credentials": [], "createdAt": "2025-03-01T00:00:00.000Z", "updatedAt": "2025-03-01T00:00:00.000Z" }
+  ]
+}

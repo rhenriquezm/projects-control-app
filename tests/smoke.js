@@ -7,14 +7,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-const root = path.join(__dirname, '..');
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pca-'));
-const PORT = 3900 + Math.floor(Math.random() * 90);
-const env = {
-  ...process.env, PORT: String(PORT), BASE_PATH: '/proyectos', DATA_DIR: dataDir, COOKIE_SECURE: 'false',
-  SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
-};
+const { testDb, resetTestDb } = require('./helpers');
 
+const root = path.join(__dirname, '..');
+
+let PORT;
 function call(method, url, body, cookie, csrf = true, port = PORT) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null;
@@ -32,8 +29,19 @@ function call(method, url, body, cookie, csrf = true, port = PORT) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function main() {
+// Recorre el flujo completo con el almacenamiento indicado ('json' o 'mysql')
+async function scenario(mode) {
+  console.log('--- smoke test: STORAGE=' + mode + ' ---');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pca-'));
+  PORT = 3900 + Math.floor(Math.random() * 90) * 2;
+  const env = {
+    ...process.env, PORT: String(PORT), BASE_PATH: '/proyectos', DATA_DIR: dataDir, COOKIE_SECURE: 'false', STORAGE: mode,
+    SESSION_SECRET: crypto.randomBytes(32).toString('hex'), ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
+  };
+  if (mode === 'mysql') { await resetTestDb(); Object.assign(env, testDb()); }
+  const spawnSync = (cmd, args) => require('child_process').spawnSync(cmd, args, { cwd: root, env, stdio: 'inherit' });
   const create = spawnSync('node', ['scripts/create-user.js', 'admin', 'claveSegura123']);
+  assert.strictEqual(create.status, 0, 'create-user debe terminar bien');
   const srv = spawn('node', ['app.js'], { cwd: root, env, stdio: 'inherit' });
   try {
     for (let i = 0; i < 30; i++) { try { await call('GET', ''); break; } catch { await wait(200); } }
@@ -50,7 +58,13 @@ async function main() {
 
     const list = await call('GET', 'api/projects', null, cookie);
     assert.ok(!JSON.stringify(list.body).includes('s3cr3t'), 'la clave no debe salir en el listado');
-    assert.ok(!fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8').includes('s3cr3t'), 'la clave no debe estar en claro en disco');
+    if (mode === 'json') assert.ok(!fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8').includes('s3cr3t'), 'la clave no debe estar en claro en disco');
+    else {
+      const conn = await require('mysql2/promise').createConnection(testDb(true));
+      const [rows] = await conn.query('SELECT secret FROM credentials');
+      await conn.end();
+      assert.ok(rows.length === 1 && rows[0].secret.startsWith('v1:') && !rows[0].secret.includes('s3cr3t'), 'la clave debe estar cifrada en la base');
+    }
     assert.strictEqual((await call('GET', `api/projects/${p.id}/credentials/${c.id}/secret`, null, cookie)).body.password, 's3cr3t!');
 
     // --- Varios procesos (como Passenger) comparten los mismos datos: nada debe perderse ---
@@ -91,8 +105,14 @@ async function main() {
       const after = (await call('GET', 'api/projects', null, cookie, true, PORT)).body.find((x) => x.id === p.id);
       assert.deepStrictEqual(after.tasks.map((x) => x.text), ['dos', 'tres']);
     } finally { srv2.kill(); }
-    console.log('OK: smoke test');
+    console.log('OK: smoke test (' + mode + ')');
   } finally { srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 }
-function spawnSync(cmd, args) { return require('child_process').spawnSync(cmd, args, { cwd: root, env, stdio: 'inherit' }); }
+
+async function main() {
+  await scenario('json');
+  if (testDb()) await scenario('mysql');
+  else if (process.env.CI_REQUIRE_MYSQL) throw new Error('CI_REQUIRE_MYSQL activo pero faltan las variables TEST_DB_*');
+  else console.warn('AVISO: sin TEST_DB_* definidas; se omite la prueba en modo mysql.');
+}
 main().catch((e) => { console.error(e); process.exit(1); });
