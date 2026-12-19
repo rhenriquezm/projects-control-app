@@ -4,3 +4,6 @@ data/*
 !data/.gitkeep
 # SQL generado por scripts/migrate-json-to-mysql.js (contiene hashes y secretos cifrados)
 /*.sql
+
+# Notas privadas (hallazgos de seguridad pendientes): no se versionan mientras el repo sea público
+docs/revision-seguridad.md
