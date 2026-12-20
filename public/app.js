@@ -244,9 +244,9 @@
         ${state.projects.length ? `<input type="search" id="q" class="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" value="${esc(state.q)}">` : ''}
         <div id="plist-items">${plistItems()}</div>
       </div>
-      <div class="sidefoot"><span class="mute who">${esc(state.user)}</span><span class="row">
+      <div class="sidefoot"><div class="who" title="${esc(state.user)}"><span class="avatar" aria-hidden="true">${esc([...String(state.user || '?')][0].toUpperCase())}</span><span class="wname">${esc(state.user)}</span></div><div class="footacts">
         ${p ? `<button type="button" class="sm only-m" data-a="menu" aria-expanded="${state.menu}" aria-controls="plist">${ico('folder')}Proyectos</button>` : ''}
-        <button type="button" class="sm" data-a="chpw" aria-label="Cambiar contraseña" title="Cambiar contraseña">${ico('key')}</button><button type="button" class="sm" data-a="logout">${ico('logout')}Salir</button></span></div>
+        <button type="button" class="sm" data-a="chpw" aria-label="Cambiar contraseña" title="Cambiar contraseña">${ico('key')}<span class="flbl">Contraseña</span></button><button type="button" class="sm" data-a="logout">${ico('logout')}Salir</button></div></div>
     </aside><main class="main">${p ? detail(p) : dashboard()}</main></div>`;
     refocus(key);
   }
