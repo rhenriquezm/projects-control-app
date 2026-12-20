@@ -1,0 +1,57 @@
+// Comprobaciones estáticas ligeras de public/app.js (sin navegador):
+// 1) ningún literal entre comillas simples/dobles contiene "${" (interpolación que nunca ocurre);
+// 2) todo <button> de las plantillas declara type.
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+
+function badStrings(src) {
+  const bad = []; const stack = []; // pila de contextos: 'tpl' (dentro de plantilla) o 'expr' (dentro de ${...})
+  let i = 0, line = 1, last = '';
+  const n = src.length;
+  let mode = 'code'; // code | tpl
+  const depth = [];
+  while (i < n) {
+    const ch = src[i];
+    if (ch === '\n') line++;
+    if (mode === 'tpl') {
+      if (ch === '\\') { i += 2; continue; }
+      if (ch === '`') { mode = depth.length ? 'code' : 'code'; i++; last = '`'; continue; }
+      if (ch === '$' && src[i + 1] === '{') { stack.push('tpl'); depth.push(1); mode = 'code'; i += 2; last = '{'; continue; }
+      i++; continue;
+    }
+    // modo código
+    if (ch === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (ch === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 2; continue; }
+    if (ch === "'" || ch === '"') {
+      const q = ch; const start = i; const startLine = line; i++;
+      while (i < n && src[i] !== q) { if (src[i] === '\\') i++; i++; }
+      const lit = src.slice(start, i + 1); i++;
+      if (lit.includes('${')) bad.push(`línea ${startLine}: ${lit.slice(0, 60)}`);
+      last = q; continue;
+    }
+    if (ch === '`') { mode = 'tpl'; i++; continue; }
+    if (ch === '/' && /[(,=:\[!&|?{};]/.test(last || ';')) { // literal de expresión regular
+      i++; let cls = false;
+      while (i < n && (src[i] !== '/' || cls)) { if (src[i] === '\\') i++; else if (src[i] === '[') cls = true; else if (src[i] === ']') cls = false; i++; }
+      i++; last = '/'; continue;
+    }
+    if (ch === '{') depth.length && (depth[depth.length - 1]++);
+    if (ch === '}' && depth.length) {
+      depth[depth.length - 1]--;
+      if (depth[depth.length - 1] === 0) { depth.pop(); stack.pop(); mode = 'tpl'; i++; continue; }
+    }
+    if (!/\s/.test(ch)) last = ch;
+    i++;
+  }
+  return bad;
+}
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+// autoprueba del detector con el error original
+assert.strictEqual(badStrings("const a = cond ? 'x' : '<div>${ico(\"check\")}</div>';").length, 1, 'el detector debe encontrar el literal con ${');
+assert.strictEqual(badStrings('const a = `<div>${x ? `it\'s ${y}` : ""}</div>`; const r = /[\'"]/g;').length, 0, 'sin falsos positivos');
+assert.deepStrictEqual(badStrings(src), [], 'public/app.js tiene literales con ${ sin interpolar');
+const noType = [...src.matchAll(/<button(?![^>]*\btype=)[^>]*>/g)].map((m) => m[0].slice(0, 60));
+assert.deepStrictEqual(noType, [], 'botones sin type en plantillas');
+console.log('OK: ui-static');
