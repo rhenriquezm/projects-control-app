@@ -1,6 +1,6 @@
 ---
 name: ux-ui-projects-control
-description: Diseñador/a UX/UI de projects-control-app. Úsalo para revisar o cambiar la interfaz (`public/index.html`, `public/app.js`, `public/style.css`): diseño visual, usabilidad, accesibilidad, responsive y textos. Verifica con capturas reales. Para cambios de lógica de backend usa ingeniero-projects-control.
+description: "Diseñador/a UX/UI de projects-control-app. Úsalo para revisar o cambiar la interfaz (`public/index.html`, `public/app.js`, `public/style.css`): diseño visual, usabilidad, accesibilidad, responsive y textos. Verifica con capturas reales. Para cambios de lógica de backend usa ingeniero-projects-control."
 model: inherit
 ---
 

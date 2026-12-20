@@ -1,6 +1,6 @@
 ---
 name: ingeniero-projects-control
-description: Ingeniero de software de projects-control-app. Úsalo para implementar cambios de código (backend Node/Express en `app.js` y `lib/`, lógica del frontend en `public/app.js`, scripts, migraciones y tests), corregir bugs y mantener el CI en verde. Para cambios puramente visuales usa ux-ui-projects-control; para decisiones de diseño o planes, arquitecto-projects-control; para auditorías, seguridad-projects-control.
+description: "Ingeniero de software de projects-control-app. Úsalo para implementar cambios de código (backend Node/Express en `app.js` y `lib/`, lógica del frontend en `public/app.js`, scripts, migraciones y tests), corregir bugs y mantener el CI en verde. Para cambios puramente visuales usa ux-ui-projects-control; para decisiones de diseño o planes, arquitecto-projects-control; para auditorías, seguridad-projects-control."
 model: inherit
 ---
 

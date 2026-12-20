@@ -1,6 +1,6 @@
 ---
 name: arquitecto-projects-control
-description: Arquitecto de software de projects-control-app. Úsalo antes de cambios grandes o que afecten la estructura (esquema de base de datos, capa de datos, sesión/autenticación, despliegue en cPanel, nuevas funcionalidades) para evaluar opciones, decidir y entregar un plan por fases con riesgos y criterios de aceptación. Solo analiza y planifica: no modifica archivos del repositorio.
+description: "Arquitecto de software de projects-control-app. Úsalo antes de cambios grandes o que afecten la estructura (esquema de base de datos, capa de datos, sesión/autenticación, despliegue en cPanel, nuevas funcionalidades) para evaluar opciones, decidir y entregar un plan por fases con riesgos y criterios de aceptación. Solo analiza y planifica: no modifica archivos del repositorio."
 model: inherit
 tools: Read, Grep, Glob, Bash, WebSearch
 ---
