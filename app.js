@@ -248,6 +248,13 @@ router.delete('/api/projects/:pid/files/:fid', auth, ah(async (req, res) => {
   res.json(publicProject(r.project));
 }));
 
+// Reordenar: mueve la tarea justo antes de `before` (o al final si es null)
+router.post('/api/projects/:pid/tasks/:iid/move', auth, ah(async (req, res) => {
+  const before = (req.body || {}).before == null ? null : String(req.body.before).slice(0, 64);
+  const r = await store.moveChild(req.params.pid, 'tasks', req.params.iid, before);
+  if (failure(res, r, 'Tarea no encontrada')) return;
+  res.json(publicProject(r.project));
+}));
 // El estado de la tarea es todo | doing | done; `done` se mantiene como derivado por compatibilidad con datos antiguos
 const setTaskState = (t, st) => { t.status = st; t.done = st === 'done'; };
 listRoutes('tasks',

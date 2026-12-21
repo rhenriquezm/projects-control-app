@@ -10,7 +10,7 @@ Panel privado (una sola persona usuaria) para llevar proyectos: URLs, accesos ci
 
 | Capa | Archivos | Responsabilidad |
 |---|---|---|
-| Frontend | `public/index.html`, `app.js`, `style.css` | SPA sin bundler: plantillas de texto, funciones `render`/`detail`/`dashboard`/`modal`, íconos SVG propios, tema claro/oscuro |
+| Frontend | `public/index.html`, `js/*.js`, `style.css` | SPA sin bundler, con módulos ES nativos (`<script type="module" src="js/main.js">`): plantillas de texto, funciones `render`/`detail`/`dashboard`/`modal`, íconos SVG propios, tema claro/oscuro. Módulos: `state`, `util`, `icons`, `net`, `ui`, `nav`, `views`, `forms`, `actions`, `events`, `main` |
 | Servidor | `app.js` | Rutas Express (async con el wrapper `ah`), sesión, CSRF, rate limit de login, CSP y cabeceras |
 | Datos | `lib/store.js` → `store-json.js` / `store-mysql.js` | Misma interfaz async en ambos; se elige con `STORAGE` |
 | Migraciones | `lib/db.js`, `migrations/*.sql` | Se aplican solas al arrancar, protegidas por `GET_LOCK` |

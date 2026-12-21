@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Permisos mínimos: solo lee el código (la subida usa los secretos FTP, no el token de GitHub)
+permissions:
+  contents: read
+
 concurrency: deploy-production
 
 jobs:
@@ -16,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
@@ -24,7 +28,7 @@ jobs:
       - run: mkdir -p tmp && echo "${{ github.sha }} $(date -u +%FT%TZ)" > tmp/restart.txt
 
       - name: Subir por FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
         with:
           server: ${{ secrets.FTP_HOST }}
           username: ${{ secrets.FTP_USER }}

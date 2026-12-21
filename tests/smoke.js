@@ -104,6 +104,19 @@ async function scenario(mode) {
       await t('DELETE', 'tasks/' + t1.id, null, cookie2, PORT2);
       const after = (await call('GET', 'api/projects', null, cookie, true, PORT)).body.find((x) => x.id === p.id);
       assert.deepStrictEqual(after.tasks.map((x) => x.text), ['dos', 'tres']);
+      // reordenar: antes de otra, al final, sin cambios y destinos inválidos; el otro proceso ve el mismo orden
+      const [dos, tres] = after.tasks;
+      let mv = await t('POST', `tasks/${tres.id}/move`, { before: dos.id }, cookie, PORT);
+      assert.deepStrictEqual(mv.body.tasks.map((x) => x.text), ['tres', 'dos'], 'mover antes de otra');
+      assert.deepStrictEqual((await call('GET', 'api/projects', null, cookie2, true, PORT2)).body.find((x) => x.id === p.id).tasks.map((x) => x.text), ['tres', 'dos'], 'el otro proceso ve el nuevo orden');
+      mv = await t('POST', `tasks/${tres.id}/move`, { before: null }, cookie2, PORT2);
+      assert.deepStrictEqual(mv.body.tasks.map((x) => x.text), ['dos', 'tres'], 'mover al final');
+      mv = await t('POST', `tasks/${dos.id}/move`, { before: dos.id }, cookie, PORT);
+      assert.deepStrictEqual(mv.body.tasks.map((x) => x.text), ['dos', 'tres'], 'moverla sobre sí misma no cambia nada');
+      assert.strictEqual((await t('POST', `tasks/${dos.id}/move`, { before: 'noexiste' }, cookie, PORT)).status, 404, 'destino inexistente');
+      assert.strictEqual((await t('POST', 'tasks/noexiste/move', { before: null }, cookie, PORT)).status, 404, 'tarea inexistente');
+      assert.deepStrictEqual((await t('POST', `tasks/${dos.id}/move`, {}, cookie, PORT)).body.tasks.map((x) => x.text), ['tres', 'dos'], 'sin before = al final');
+      await t('POST', `tasks/${tres.id}/move`, { before: null }, cookie, PORT);
     } finally { srv2.kill(); }
 
     // --- Archivos adjuntos del proyecto ---

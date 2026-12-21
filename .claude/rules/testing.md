@@ -11,7 +11,7 @@ paths:
 
 ## Cómo correrlas
 - `npm test` ejecuta, en orden: `tests/store-json.js`, `tests/ui-static.js`, `tests/smoke.js` (json y, si hay `TEST_DB_*`, también mysql) y `tests/migrate.js`.
-- `node --check` sobre cada `.js` modificado (`app.js`, `lib/*.js`, `public/app.js`, `scripts/*.js`, `tests/*.js`).
+- `node --check` sobre cada `.js` modificado (`app.js`, `lib/*.js`, `public/js/*.js`, `scripts/*.js`, `tests/*.js`).
 - `tests/ui-static.js` detecta literales con `${` sin interpolar y botones sin `type` en `public/`.
 
 ## Qué agregar

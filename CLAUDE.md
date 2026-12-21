@@ -8,7 +8,7 @@ Panel privado (Node + Express, una sola persona usuaria) para llevar proyectos: 
 
 ## Stack
 - Backend: Node 24 (producción) + Express 4, `mysql2`, `bcryptjs`, `dotenv`.
-- Frontend: SPA sin build en `public/` (`index.html`, `app.js`, `style.css`). Sin bundler ni dependencias de frontend.
+- Frontend: SPA sin build en `public/` (`index.html`, módulos ES en `js/*.js` cargados con `<script type="module">`, `style.css`). Sin bundler ni dependencias de frontend.
 - Datos: MySQL 8 (`STORAGE=mysql`, producción) o `data/db.json` (`STORAGE=json`, por defecto/local).
 - Producción: `saldev.cl/proyectos` en cPanel + Passenger (hosting compartido, sin Docker ni procesos propios, límite de conexiones MySQL, posible multiproceso).
 

@@ -1,4 +1,4 @@
-// Comprobaciones estáticas ligeras de public/app.js (sin navegador):
+// Comprobaciones estáticas ligeras de public/js/*.js (sin navegador):
 // 1) ningún literal entre comillas simples/dobles contiene "${" (interpolación que nunca ocurre);
 // 2) todo <button> de las plantillas declara type.
 const fs = require('fs');
@@ -47,11 +47,23 @@ function badStrings(src) {
   return bad;
 }
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+const JS = path.join(__dirname, '..', 'public', 'js');
+const files = fs.readdirSync(JS).filter((f) => f.endsWith('.js')).sort();
+const mods = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(JS, f), 'utf8')]));
+const src = Object.values(mods).join('\n');
+// cada import nombrado debe existir como export del módulo destino (un olvido solo se vería en el navegador)
+const exportsOf = (t) => new Set([...t.matchAll(/^export (?:async function|function|const|let|class) ([\w$]+)/gm)].map((m) => m[1]));
+for (const [f, t] of Object.entries(mods)) {
+  for (const m of t.matchAll(/^import \{([^}]+)\} from '\.\/([\w-]+\.js)';$/gm)) {
+    assert.ok(mods[m[2]], f + ' importa un módulo que no existe: ' + m[2]);
+    const ex = exportsOf(mods[m[2]]);
+    for (const n of m[1].split(',').map((x) => x.trim())) assert.ok(ex.has(n), f + ' importa ' + n + ' que ' + m[2] + ' no exporta');
+  }
+}
 // autoprueba del detector con el error original
 assert.strictEqual(badStrings("const a = cond ? 'x' : '<div>${ico(\"check\")}</div>';").length, 1, 'el detector debe encontrar el literal con ${');
 assert.strictEqual(badStrings('const a = `<div>${x ? `it\'s ${y}` : ""}</div>`; const r = /[\'"]/g;').length, 0, 'sin falsos positivos');
-assert.deepStrictEqual(badStrings(src), [], 'public/app.js tiene literales con ${ sin interpolar');
+assert.deepStrictEqual(badStrings(src), [], 'public/js tiene literales con ${ sin interpolar');
 const noType = [...src.matchAll(/<button(?![^>]*\btype=)[^>]*>/g)].map((m) => m[0].slice(0, 60));
 assert.deepStrictEqual(noType, [], 'botones sin type en plantillas');
 console.log('OK: ui-static');
