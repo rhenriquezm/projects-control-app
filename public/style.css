@@ -24,6 +24,9 @@ body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:n
 body { margin:0; font:14px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
 button,input,select,textarea { font:inherit; color:inherit; }
 input,select,textarea { width:100%; background:var(--track); border:1px solid var(--line2); border-radius:8px; padding:9px 11px; }
+select { -webkit-appearance:none; -moz-appearance:none; appearance:none; padding-right:32px; cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%; background-size:5px 5px,5px 5px; background-repeat:no-repeat; }
 input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible,select:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
 .item:focus-visible,.meter:focus-visible,.alert:focus-visible,.act:focus-visible { outline-offset:-2px; }
 textarea { resize:vertical; min-height:76px; }
@@ -220,7 +223,7 @@ a .i, .links .i { color:var(--mute); }
 .tmeta .i { width:12px; height:12px; margin-right:3px; vertical-align:-2px; }
 .prio.p3 { color:var(--bad); font-weight:600; } .prio.p2 { color:var(--warn); font-weight:600; }
 .due { color:var(--mute); } .due.late { color:var(--bad); font-weight:600; }
-.filters { display:flex; flex-direction:column; gap:6px; margin:6px 0 8px; } select.filter { font-size:13px; padding:5px 8px; }
+.filters { display:flex; flex-direction:column; gap:6px; margin:6px 0 8px; } select.filter { font-size:13px; padding:5px 30px 5px 8px; background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%; }
 
 .md h4 { margin:10px 0 4px; font-size:14px; } .md p { margin:6px 0; } .md ul,.md ol { margin:6px 0; padding-left:22px; } .md li.tl { list-style:none; margin-left:-18px; }
 .md pre { background:var(--track); border:1px solid var(--line); border-radius:8px; padding:10px; overflow:auto; font-size:13px; } .md code { font-family:'JetBrains Mono',monospace; font-size:.92em; background:var(--track); padding:1px 5px; border-radius:5px; } .md pre code { background:none; padding:0; }
