@@ -14,7 +14,7 @@ async function resetTestDb() {
   const conn = await require('mysql2/promise').createConnection(testDb(true));
   try {
     await conn.query('SET FOREIGN_KEY_CHECKS = 0');
-    for (const t of ['activity_log', 'project_files', 'task_files', 'credentials', 'branches', 'tasks', 'projects', 'users', 'schema_migrations']) await conn.query('DROP TABLE IF EXISTS ' + t);
+    for (const t of ['activity_log', 'url_checks', 'reminders', 'project_files', 'task_files', 'credentials', 'branches', 'tasks', 'projects', 'users', 'schema_migrations']) await conn.query('DROP TABLE IF EXISTS ' + t);
     await conn.query('SET FOREIGN_KEY_CHECKS = 1');
   } finally { await conn.end(); }
 }

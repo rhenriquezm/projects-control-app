@@ -4,6 +4,12 @@ erDiagram
     VARCHAR100 username UK
     VARCHAR100 password_hash
     DATETIME created_at
+    TEXT totp_secret "cifrado, puede ser NULL"
+    TINYINT totp_enabled
+    BIGINT totp_last_step
+    INT totp_fail_count
+    DATETIME totp_locked_until
+    TEXT recovery_hashes "SHA-256"
   }
   projects {
     CHAR16 id PK
@@ -15,6 +21,8 @@ erDiagram
     VARCHAR500 prod_url
     VARCHAR500 staging_url
     MEDIUMTEXT notes
+    VARCHAR120 client
+    VARCHAR600 tags "arreglo JSON"
     DATETIME created_at
     DATETIME updated_at
   }
@@ -24,6 +32,9 @@ erDiagram
     VARCHAR300 text
     ENUM status "todo, doing, done"
     INT position
+    CHAR16 parent_id FK "subtarea, NULL si es principal"
+    CHAR10 due_date
+    TINYINT priority
   }
   branches {
     CHAR16 id PK
@@ -56,6 +67,25 @@ erDiagram
     INT size
     DATETIME created_at
   }
+  reminders {
+    CHAR16 id PK
+    CHAR16 project_id FK
+    VARCHAR20 kind "dominio, ssl, hosting, licencia, otro"
+    VARCHAR120 label
+    CHAR10 due_date
+    SMALLINT notify_days
+    VARCHAR500 notes
+    INT position
+  }
+  url_checks {
+    CHAR16 project_id PK
+    VARCHAR10 target PK "prod o staging"
+    SMALLINT http_code
+    INT ms
+    VARCHAR20 error_kind
+    CHAR10 ssl_expires
+    DATETIME checked_at
+  }
   activity_log {
     BIGINT id PK
     CHAR16 project_id FK "NULL = evento global"
@@ -68,3 +98,6 @@ erDiagram
   projects ||--o{ credentials : "guarda"
   projects ||--o{ project_files : "adjunta"
   projects ||--o{ activity_log : "registra"
+  projects ||--o{ reminders : "vence"
+  projects ||--o{ url_checks : "comprueba"
+  tasks ||--o{ tasks : "subtareas"

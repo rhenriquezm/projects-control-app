@@ -5,7 +5,7 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "test": "node tests/store-json.js && node tests/ui-static.js && node tests/smoke.js && node tests/migrate.js && node tests/clean-uploads.js",
+    "test": "node tests/store-json.js && node tests/ui-static.js && node tests/smoke.js && node tests/migrate.js && node tests/clean-uploads.js && node tests/backup.js && node tests/markdown.js && node tests/github.js && node tests/netcheck.js && node tests/totp.js && node tests/csv.js",
     "create-user": "node scripts/create-user.js"
   },
   "engines": {

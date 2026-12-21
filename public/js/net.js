@@ -15,12 +15,27 @@ export async function api(method, url, body) {
     const err = new Error('No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'); err.network = true; throw err;
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && url !== 'login' && url !== 'password') {
+  if (res.status === 401 && data.error === 'No autenticado') { // sesión vencida (otros 401, como una contraseña incorrecta, se informan en su formulario)
     state.user = null; closeAllLayers(); renderLogin();
     const err = new Error('Sesión expirada'); err.status = 401; throw err;
   }
-  if (!res.ok) { const err = new Error(data.error || 'Error ' + res.status); err.status = res.status; throw err; }
+  if (!res.ok) { const err = new Error(data.error || 'Error ' + res.status); err.status = res.status; if (data.expired) err.expired = true; throw err; }
   return data;
+}
+
+// Petición POST cuya respuesta es un archivo (respaldo): devuelve { blob, filename }
+export async function postFile(url, body) {
+  let res;
+  try {
+    res = await fetch('api/' + url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'projects-app' }, body: JSON.stringify(body) });
+  } catch (e) { const err = new Error('No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'); err.network = true; throw err; }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.error === 'No autenticado') { state.user = null; closeAllLayers(); renderLogin(); }
+    const err = new Error(data.error || 'Error ' + res.status); err.status = res.status; throw err;
+  }
+  const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+  return { blob: await res.blob(), filename: m ? m[1] : 'respaldo.pcbackup' };
 }
 
 // Sube un archivo como cuerpo crudo (el nombre va en la URL). XHR en vez de fetch para informar el progreso.

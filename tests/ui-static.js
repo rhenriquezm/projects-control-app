@@ -66,4 +66,11 @@ assert.strictEqual(badStrings('const a = `<div>${x ? `it\'s ${y}` : ""}</div>`; 
 assert.deepStrictEqual(badStrings(src), [], 'public/js tiene literales con ${ sin interpolar');
 const noType = [...src.matchAll(/<button(?![^>]*\btype=)[^>]*>/g)].map((m) => m[0].slice(0, 60));
 assert.deepStrictEqual(noType, [], 'botones sin type en plantillas');
+// PWA mínima: manifiesto con rutas relativas (sirve bajo cualquier BASE_PATH) y los íconos que declara; sin service worker (chocaría con Cache-Control: no-store)
+const pub = path.join(__dirname, '..', 'public');
+const manifest = JSON.parse(fs.readFileSync(path.join(pub, 'manifest.webmanifest'), 'utf8'));
+assert.ok(manifest.start_url === './' && manifest.scope === './', 'start_url y scope relativos');
+for (const ic of manifest.icons) assert.ok(fs.existsSync(path.join(pub, ic.src)) && !/^(https?:)?\//.test(ic.src), 'ícono del manifiesto: ' + ic.src);
+assert.ok(/<link rel="manifest" href="manifest\.webmanifest">/.test(fs.readFileSync(path.join(pub, 'index.html'), 'utf8')), 'index.html enlaza el manifiesto');
+assert.ok(!/serviceWorker/.test(src), 'sin service worker');
 console.log('OK: ui-static');

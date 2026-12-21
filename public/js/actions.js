@@ -1,10 +1,11 @@
-import { BR, CR, NEW_FIELDS, PROJECT_FIELDS, fieldErr, modal } from './forms.js';
+import { MAX_ROWS, parseAccessCsv } from './csv.js';
+import { BR, CR, NEW_FIELDS, PROJECT_FIELDS, REM, TASK_FIELDS, fieldErr, modal } from './forms.js';
 import { ico } from './icons.js';
 import { boot, clearReveals, navigate, refresh } from './nav.js';
-import { MAX_UPLOAD, api, upload } from './net.js';
+import { MAX_UPLOAD, api, postFile, upload } from './net.js';
 import { current, state, tstate } from './state.js';
 import { confirmDialog, fail, toast, withBusy } from './ui.js';
-import { REVEAL_MS, esc } from './util.js';
+import { REVEAL_MS, esc, today } from './util.js';
 import { render, renderLogin } from './views.js';
 
 // ---------- Acciones (delegación de eventos) ----------
@@ -53,13 +54,40 @@ export const actions = {
       toast('Contraseña actualizada');
     });
   },
+  // Verificación en dos pasos (TOTP)
+  sec() {
+    if (state.totp) {
+      return modal('Desactivar la verificación en dos pasos', [
+        { k: 'password', l: 'Contraseña de tu cuenta', t: 'password', ac: 'current-password', req: true },
+        { k: 'code', l: 'Código de la app o de recuperación', req: true, ac: 'one-time-code' }], {}, async (v) => {
+        try { await api('POST', 'totp/disable', v); } catch (e) { e.field = e.status === 401 && /contraseña/i.test(e.message) ? 'password' : 'code'; throw e; }
+        state.totp = false; render(); toast('Verificación en dos pasos desactivada');
+      }, { extra: '<div class="help">Está activada: al ingresar se pide un código además de la contraseña. Para desactivarla, confirma con tu contraseña y un código.</div>' });
+    }
+    modal('Activar la verificación en dos pasos', [{ k: 'password', l: 'Contraseña de tu cuenta', t: 'password', ac: 'current-password', req: true }], {}, async (v) => {
+      let r;
+      try { r = await api('POST', 'totp/setup', v); } catch (e) { if (e.status === 401) e.field = 'password'; throw e; }
+      setTimeout(() => actions.sec2(r), 0);
+    }, { extra: '<div class="help">Necesitas una app de autenticación (Google Authenticator, Authy, 1Password…). Al activarla se cerrarán las demás sesiones abiertas.</div>' });
+  },
+  sec2(r) {
+    modal('Agrega la clave en tu app', [{ k: 'code', l: 'Código de 6 dígitos de la app', req: true, ac: 'one-time-code' }], {}, async (v) => {
+      let res;
+      try { res = await api('POST', 'totp/enable', v); } catch (e) { e.field = 'code'; throw e; }
+      state.totp = true; render();
+      setTimeout(() => actions.sec3(res.recoveryCodes), 0);
+    }, { extra: `<p class="mute">En tu app elige «ingresar una clave de configuración» y escribe esta clave (tipo basado en tiempo, 6 dígitos, SHA-1, 30 s):</p><p class="mono secret" aria-label="Clave de configuración">${esc(r.secret)}</p><p class="mute">Luego escribe abajo el código que muestre la app para confirmar.</p>` });
+  },
+  sec3(codes) {
+    modal('Guarda tus códigos de recuperación', [], {}, async () => {}, { extra: `<p class="mute">Cada código sirve una sola vez si pierdes tu teléfono. Guárdalos en un lugar seguro: <b>no se volverán a mostrar</b>.</p><pre class="mono codes">${codes.map((c) => esc(c.replace(/(.{4})(.{4})(.{4})/, '$1-$2-$3'))).join('\n')}</pre>` });
+  },
   async logout(el) {
     await withBusy(el, 'Saliendo…', async () => {
       try { await api('POST', 'logout'); } catch (e) { return fail(e); }
       state.user = null; clearReveals(); history.replaceState(null, '', location.pathname + location.search); renderLogin();
     });
   },
-  editp() { const p = proj(); modal('Editar proyecto', PROJECT_FIELDS(), p, async (v) => { await api('PUT', 'projects/' + p.id, v); await refresh(); }); },
+  editp() { const p = proj(); modal('Editar proyecto', PROJECT_FIELDS(), { ...p, tags: (p.tags || []).join(', ') }, async (v) => { await api('PUT', 'projects/' + p.id, v); await refresh(); }); },
   async delp(el) {
     const p = proj();
     if (!(await confirmDialog({ title: `¿Eliminar «${p.name}»?`, message: 'Se eliminarán también sus tareas, ramas y accesos guardados. No se puede deshacer.', confirmText: 'Eliminar proyecto' }))) return;
@@ -68,16 +96,23 @@ export const actions = {
     });
   },
   // Tareas
-  addtask() { modal('Nueva tarea', [{ k: 'text', l: 'Tarea', req: true }], {}, (v) => tOp('POST', 'tasks', { text: v.text, status: 'todo' })); },
+  addtask() { modal('Nueva tarea', TASK_FIELDS(false), { priority: '0' }, (v) => tOp('POST', 'tasks', { ...v, status: 'todo' })); },
+  addsub(el) { const t = proj().tasks.find((x) => x.id === el.dataset.i); modal('Nueva subtarea de «' + t.text + '»', TASK_FIELDS(false), { priority: '0' }, (v) => tOp('POST', 'tasks', { ...v, status: 'todo', parentId: t.id })); },
   et(el) {
     const t = proj().tasks.find((x) => x.id === el.dataset.i);
-    modal('Editar tarea', [{ k: 'text', l: 'Tarea', req: true }, { k: 'status', l: 'Estado', t: 'select', o: ['todo', 'doing', 'done'] }], { text: t.text, status: tstate(t) }, (v) => tOp('PUT', 'tasks/' + t.id, v));
+    modal('Editar tarea', TASK_FIELDS(true), { text: t.text, status: tstate(t), priority: String(t.priority || 0), dueDate: t.dueDate || '' }, (v) => tOp('PUT', 'tasks/' + t.id, v));
   },
   async dt(el) {
     const p = proj(), t = p.tasks.find((x) => x.id === el.dataset.i); if (!t) return;
     await withBusy(el, null, async () => {
       try { await tOp('DELETE', 'tasks/' + t.id); } catch (e) { return fail(e); }
-      undoToast('Tarea quitada', async () => { await api('POST', `projects/${p.id}/tasks`, { text: t.text, status: tstate(t) }); await refresh(); toast('Tarea restaurada (al final de su grupo)'); });
+      const kids = p.tasks.filter((x) => x.parentId === t.id), data = (x, extra = {}) => ({ text: x.text, status: tstate(x), priority: x.priority || 0, dueDate: x.dueDate || '', ...extra });
+      undoToast(kids.length ? `Tarea quitada con ${kids.length} subtarea${kids.length === 1 ? '' : 's'}` : 'Tarea quitada', async () => {
+        const np = await api('POST', `projects/${p.id}/tasks`, data(t, t.parentId ? { parentId: t.parentId } : {}));
+        const nid = np.tasks[np.tasks.length - 1].id;
+        for (const k of kids) await api('POST', `projects/${p.id}/tasks`, data(k, { parentId: nid }));
+        await refresh(); toast('Tarea restaurada (al final de su grupo)');
+      });
     });
   },
   // Documentos del proyecto
@@ -110,6 +145,27 @@ export const actions = {
     const extra = c.hasPassword ? '<label class="chk"><input type="checkbox" name="clearPassword"> Borrar contraseña guardada</label>' : '';
     modal('Editar acceso', CR(true), c, async (v) => { await api('PUT', `projects/${p.id}/credentials/${c.id}`, v); hideSecret(c.id); await refresh(); }, { extra });
   },
+  // Importar accesos desde un CSV (se lee en el navegador; el servidor solo recibe las filas confirmadas)
+  impcsv() {
+    const p = proj(); let rows = [];
+    modal('Importar accesos desde CSV', [], {}, async () => {
+      if (!rows.length) throw new Error('Elige un archivo CSV con al menos un acceso.');
+      await api('POST', `projects/${p.id}/credentials/import`, { items: rows });
+      await refresh(); toast(`${rows.length} acceso${rows.length === 1 ? '' : 's'} importado${rows.length === 1 ? '' : 's'}`);
+    }, { extra: `<label for="csv-file">Archivo CSV</label><input type="file" id="csv-file" accept=".csv,text/csv,text/plain">
+      <div id="csv-prev" class="help" aria-live="polite">Acepta exportaciones de Bitwarden, Chrome, KeePass y 1Password, o columnas name, url, username, password, notes.</div>
+      <div class="help"><b>Ojo:</b> el CSV contiene contraseñas en claro. Bórralo de tu equipo cuando termines. La app las guarda cifradas.</div>` });
+    document.getElementById('csv-file').addEventListener('change', async (e) => {
+      const f = e.target.files[0], prev = document.getElementById('csv-prev'); rows = [];
+      if (!f) return;
+      if (f.size > 1000000) { prev.textContent = 'El archivo supera 1 MB.'; return; }
+      const r = parseAccessCsv(await f.text(), state.meta.credTypes);
+      if (r.error) { prev.textContent = r.error; return; }
+      if (r.items.length > MAX_ROWS) { prev.textContent = `El archivo tiene ${r.items.length} accesos; el máximo por importación es ${MAX_ROWS}. Divídelo en partes.`; return; }
+      rows = r.items;
+      prev.innerHTML = `<b>${rows.length} acceso${rows.length === 1 ? '' : 's'}</b> listos para importar${r.skipped ? ` (${r.skipped} fila${r.skipped === 1 ? '' : 's'} sin datos omitida${r.skipped === 1 ? '' : 's'})` : ''}, ${rows.filter((x) => x.password).length} con contraseña (no se muestran):<ul class="csvprev">${rows.slice(0, 5).map((x) => `<li>${esc(x.label)}${x.host ? ' — ' + esc(x.host) : ''}${x.username ? ' · ' + esc(x.username) : ''}</li>`).join('')}${rows.length > 5 ? `<li>…y ${rows.length - 5} más</li>` : ''}</ul>`;
+    });
+  },
   async dc(el) {
     const p = proj(), c = p.credentials.find((x) => x.id === el.dataset.i); if (!c) return;
     if (!(await confirmDialog({ title: '¿Quitar este acceso?', message: `Se borrará «${c.label}»${c.hasPassword ? ' junto con su contraseña cifrada' : ''}. No se puede deshacer.`, confirmText: 'Quitar acceso' }))) return;
@@ -132,6 +188,47 @@ export const actions = {
         const { password } = await api('GET', `projects/${proj().id}/credentials/${el.dataset.i}/secret`);
         await navigator.clipboard.writeText(password); toast('Contraseña copiada al portapapeles');
       } catch (e) { fail(e.network || e.status ? e : new Error('No se pudo copiar. Usa «Ver» y cópiala a mano.')); }
+    });
+  },
+  backup() {
+    modal('Exportar respaldo', [
+      { k: 'password', l: 'Contraseña de tu cuenta', t: 'password', ac: 'current-password', req: true },
+      { k: 'passphrase', l: 'Clave del respaldo', t: 'password', ac: 'new-password', req: true, h: 'Mínimo 10 caracteres. Cifra todo el archivo; guárdala aparte: sin ella no se puede abrir.' },
+      { k: 'repeat', l: 'Repetir clave del respaldo', t: 'password', ac: 'new-password', req: true }], {}, async (v) => {
+      if (v.passphrase.length < 10) throw fieldErr('La clave del respaldo debe tener al menos 10 caracteres.', 'passphrase');
+      if (v.passphrase !== v.repeat) throw fieldErr('Las claves no coinciden.', 'repeat');
+      let r;
+      try { r = await postFile('backup', { password: v.password, passphrase: v.passphrase }); }
+      catch (e) { if (e.status === 401) e.field = 'password'; throw e; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      toast('Respaldo descargado');
+      try { state.alerts = await api('GET', 'alerts?today=' + today()); render(); } catch { /* opcional */ }
+    }, { extra: '<div class="help">Incluye proyectos, tareas, ramas y accesos (las contraseñas siguen cifradas con la clave del servidor). No incluye los documentos adjuntos: cópialos aparte.</div>' });
+  },
+  // Vencimientos
+  addrem() { modal('Nuevo vencimiento', REM, { kind: 'dominio', notifyDays: 30 }, (v) => tOp('POST', 'reminders', v)); },
+  erem(el) { const r = proj().reminders.find((x) => x.id === el.dataset.i); modal('Editar vencimiento', REM, r, (v) => tOp('PUT', 'reminders/' + r.id, v)); },
+  async drem(el) {
+    const r = proj().reminders.find((x) => x.id === el.dataset.i); if (!r) return;
+    if (!(await confirmDialog({ title: '¿Quitar este vencimiento?', message: `Se quitará «${r.label}».`, confirmText: 'Quitar' }))) return;
+    try { await tOp('DELETE', 'reminders/' + r.id); toast('Vencimiento quitado'); } catch (e) { fail(e); }
+  },
+  async renrem(el) {
+    const r = proj().reminders.find((x) => x.id === el.dataset.i); if (!r) return;
+    const d = new Date(r.dueDate + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1);
+    await withBusy(el, null, async () => { try { await tOp('PUT', 'reminders/' + r.id, { dueDate: d.toISOString().slice(0, 10) }); toast('Vencimiento movido un año'); } catch (e) { fail(e); } });
+  },
+  async chk(el) {
+    const p = proj();
+    await withBusy(el, 'Comprobando…', async () => {
+      try { await api('POST', `projects/${p.id}/check`, { target: el.dataset.t }); await refresh(); } catch (e) { fail(e); }
+    });
+  },
+  async ghinfo(el) {
+    const p = proj();
+    await withBusy(el, 'Consultando…', async () => {
+      try { state.gh = { pid: p.id, info: await api('GET', `projects/${p.id}/github`) }; render(); } catch (e) { fail(e); }
     });
   },
   async act(el) {

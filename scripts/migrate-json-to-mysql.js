@@ -19,8 +19,8 @@ const checkId = (v, what) => {
 
 // Convierte el contenido de db.json en filas listas para insertar (misma lógica de límites que la app)
 function normalize(json, now = new Date()) {
-  const out = { users: [], projects: [], tasks: [], branches: [], credentials: [] };
-  const seen = { users: new Set(), names: new Set(), projects: new Set(), tasks: new Set(), creds: new Set(), branches: new Set() };
+  const out = { users: [], projects: [], tasks: [], branches: [], credentials: [], reminders: [] };
+  const seen = { users: new Set(), names: new Set(), projects: new Set(), tasks: new Set(), creds: new Set(), branches: new Set(), reminders: new Set() };
   for (const u of json.users || []) {
     const id = checkId(u.id, 'usuario'), username = s(u.username, 100).trim().toLowerCase();
     if (!username || !u.hash || seen.users.has(id) || seen.names.has(username)) continue;
@@ -37,20 +37,32 @@ function normalize(json, now = new Date()) {
       status: STATUSES.includes(p.status) ? p.status : 'idea',
       progress: Math.max(0, Math.min(100, parseInt(p.progress, 10) || 0)),
       repo_url: s(p.repoUrl, 500), prod_url: s(p.prodUrl, 500), staging_url: s(p.stagingUrl, 500),
-      notes: s(p.notes, 10000), created_at: created, updated_at: date(p.updatedAt, created),
+      notes: s(p.notes, 10000), client: s(p.client, 120).trim(), tags: JSON.stringify((Array.isArray(p.tags) ? p.tags : []).map((t) => s(t, 30)).slice(0, 10)),
+      created_at: created, updated_at: date(p.updatedAt, created),
     });
-    (p.tasks || []).forEach((t, i) => {
+    // Las subtareas se insertan después de sus padres (clave foránea); `position` conserva el orden original
+    const taskIds = new Set((p.tasks || []).filter((t) => !t.parentId).map((t) => t.id));
+    const ordered = (p.tasks || []).map((t, i) => [t, i]).sort((a, b) => (a[0].parentId ? 1 : 0) - (b[0].parentId ? 1 : 0));
+    ordered.forEach(([t, i]) => {
       const tid = checkId(t.id, 'tarea');
       if (seen.tasks.has(tid)) return; seen.tasks.add(tid);
       // Tareas antiguas solo tienen `done`; las nuevas tienen `status`
       const status = TASK_STATES.includes(t.status) ? t.status : t.done ? 'done' : 'todo';
-      out.tasks.push({ id: tid, project_id: id, text: s(t.text, 300), status, position: i + 1 });
+      out.tasks.push({ id: tid, project_id: id, text: s(t.text, 300), status, position: i + 1,
+        parent_id: t.parentId && taskIds.has(t.parentId) ? t.parentId : null, due_date: /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate || '') ? t.dueDate : null,
+        priority: Math.max(0, Math.min(3, parseInt(t.priority, 10) || 0)) });
     });
     (p.branches || []).forEach((b, i) => {
       const bid = checkId(b.id, 'rama'), name = s(b.name, 200);
       const key = id + '\u0000' + name;
       if (!name || seen.branches.has(key)) return; seen.branches.add(key);
       out.branches.push({ id: bid, project_id: id, name, status: s(b.status, 30) || 'activa', note: s(b.note, 500), position: i + 1 });
+    });
+    (p.reminders || []).forEach((r, i) => {
+      const rid = checkId(r.id, 'vencimiento');
+      if (seen.reminders.has(rid) || !/^\d{4}-\d{2}-\d{2}$/.test(r.dueDate || '')) return; seen.reminders.add(rid);
+      out.reminders.push({ id: rid, project_id: id, kind: s(r.kind, 20) || 'otro', label: s(r.label, 120) || '(sin etiqueta)', due_date: r.dueDate,
+        notify_days: Math.max(0, Math.min(365, parseInt(r.notifyDays, 10) || 0)), notes: s(r.notes, 500), position: i + 1 });
     });
     (p.credentials || []).forEach((c, i) => {
       const cid = checkId(c.id, 'credencial');
@@ -68,16 +80,18 @@ function normalize(json, now = new Date()) {
 
 const TABLES = [
   ['users', ['id', 'username', 'password_hash', 'created_at'], (r) => [r.id, r.username, r.hash, r.created_at], ['username', 'password_hash']],
-  ['projects', ['id', 'name', 'description', 'status', 'progress', 'repo_url', 'prod_url', 'staging_url', 'notes', 'created_at', 'updated_at'],
-    (r) => [r.id, r.name, r.description, r.status, r.progress, r.repo_url, r.prod_url, r.staging_url, r.notes, r.created_at, r.updated_at],
-    ['name', 'description', 'status', 'progress', 'repo_url', 'prod_url', 'staging_url', 'notes', 'updated_at']],
-  ['tasks', ['id', 'project_id', 'text', 'status', 'position'], (r) => [r.id, r.project_id, r.text, r.status, r.position], ['text', 'status', 'position']],
+  ['projects', ['id', 'name', 'description', 'status', 'progress', 'repo_url', 'prod_url', 'staging_url', 'notes', 'client', 'tags', 'created_at', 'updated_at'],
+    (r) => [r.id, r.name, r.description, r.status, r.progress, r.repo_url, r.prod_url, r.staging_url, r.notes, r.client, r.tags, r.created_at, r.updated_at],
+    ['name', 'description', 'status', 'progress', 'repo_url', 'prod_url', 'staging_url', 'notes', 'client', 'tags', 'updated_at']],
+  ['tasks', ['id', 'project_id', 'text', 'status', 'position', 'parent_id', 'due_date', 'priority'], (r) => [r.id, r.project_id, r.text, r.status, r.position, r.parent_id, r.due_date, r.priority], ['text', 'status', 'position', 'parent_id', 'due_date', 'priority']],
   ['branches', ['id', 'project_id', 'name', 'status', 'note', 'position'], (r) => [r.id, r.project_id, r.name, r.status, r.note, r.position], ['status', 'note', 'position']],
   ['credentials', ['id', 'project_id', 'type', 'label', 'host', 'port', 'username', 'secret', 'notes', 'position', 'rotated_at', 'reveal_count', 'last_revealed_at'],
     (r) => [r.id, r.project_id, r.type, r.label, r.host, r.port, r.username, r.secret, r.notes, r.position, r.rotated_at, r.reveal_count, r.last_revealed_at],
     ['type', 'label', 'host', 'port', 'username', 'secret', 'notes', 'position', 'rotated_at', 'reveal_count', 'last_revealed_at']],
+  ['reminders', ['id', 'project_id', 'kind', 'label', 'due_date', 'notify_days', 'notes', 'position'],
+    (r) => [r.id, r.project_id, r.kind, r.label, r.due_date, r.notify_days, r.notes, r.position], ['kind', 'label', 'due_date', 'notify_days', 'notes', 'position']],
 ];
-const DATA_KEY = { users: 'users', projects: 'projects', tasks: 'tasks', branches: 'branches', credentials: 'credentials' };
+const DATA_KEY = { users: 'users', projects: 'projects', tasks: 'tasks', branches: 'branches', credentials: 'credentials', reminders: 'reminders' };
 const upsertSql = (cols, upd) => ' ON DUPLICATE KEY UPDATE ' + upd.map((c) => c + ' = VALUES(' + c + ')').join(', ');
 const val = (v) => (v instanceof Date ? fmt(v) : v);
 

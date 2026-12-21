@@ -39,7 +39,7 @@ export function modal(title, fields, values, onSave, opts = {}) {
   }
   bg.querySelector('[data-c="cx"]').onclick = () => tryClose();
   backdrop(bg, () => tryClose());
-  form.querySelector('input,textarea,select').focus();
+  (form.querySelector('input,textarea,select') || form.querySelector('[data-c="ok"]')).focus();
   form.onsubmit = async (e) => {
     e.preventDefault();
     const out = read();
@@ -60,12 +60,20 @@ export const fieldErr = (msg, field) => { const e = new Error(msg); e.field = fi
 export const PROJECT_FIELDS = () => [
   { k: 'name', l: 'Nombre', req: true }, { k: 'description', l: 'Descripción', t: 'area' },
   { k: 'status', l: 'Estado', t: 'select', o: state.meta.statuses },
+  { k: 'client', l: 'Cliente', ph: 'Opcional' }, { k: 'tags', l: 'Etiquetas', ph: 'wordpress, chile, urgente', h: 'Separadas por coma (máx. 10).' },
   { k: 'progress', l: 'Avance manual (%) — se ignora si hay tareas', t: 'number' },
   { k: 'prodUrl', l: 'URL producción', ph: 'https://' }, { k: 'stagingUrl', l: 'URL staging', ph: 'https://' },
-  { k: 'repoUrl', l: 'Repositorio GitHub', ph: 'https://github.com/usuario/repo' }, { k: 'notes', l: 'Notas', t: 'area' },
+  { k: 'repoUrl', l: 'Repositorio GitHub', ph: 'https://github.com/usuario/repo' }, { k: 'notes', l: 'Notas', t: 'area', h: 'Admite Markdown básico: # título, **negrita**, *cursiva*, `código`, listas, - [ ] tareas y [texto](https://…).' },
 ];
 export const NEW_FIELDS = () => [{ k: 'name', l: 'Nombre', req: true }, { k: 'status', l: 'Estado', t: 'select', o: state.meta.statuses },
+  { k: 'client', l: 'Cliente', ph: 'Opcional' },
+  { k: 'template', l: 'Plantilla', t: 'select', o: ['', ...(state.meta.templates || []).map((t) => t.id)], h: 'Trae tareas, ramas y vencimientos típicos para empezar.' },
   { k: 'repoUrl', l: 'Repositorio GitHub', ph: 'https://github.com/usuario/repo' }];
+export const PRIO = ['0', '1', '2', '3'];
+export const TASK_FIELDS = (withStatus) => [{ k: 'text', l: 'Tarea', req: true }, ...(withStatus ? [{ k: 'status', l: 'Estado', t: 'select', o: ['todo', 'doing', 'done'] }] : []),
+  { k: 'priority', l: 'Prioridad', t: 'select', o: PRIO }, { k: 'dueDate', l: 'Fecha límite (opcional)', t: 'date' }];
+export const REM = [{ k: 'kind', l: 'Tipo', t: 'select', o: ['dominio', 'ssl', 'hosting', 'licencia', 'otro'] }, { k: 'label', l: 'Nombre', req: true, ph: 'p. ej. saldev.cl' },
+  { k: 'dueDate', l: 'Fecha de vencimiento', t: 'date', req: true }, { k: 'notifyDays', l: 'Avisar con (días de anticipación)', t: 'number', h: 'Entre 0 y 100.' }, { k: 'notes', l: 'Notas' }];
 export const BR = [{ k: 'name', l: 'Rama', req: true }, { k: 'status', l: 'Estado', t: 'select', o: ['activa', 'en revisión', 'mergeada', 'abandonada', 'eliminada'] }, { k: 'note', l: 'Nota' }];
 export const CR = (editing) => [{ k: 'type', l: 'Tipo', t: 'select', o: state.meta.credTypes }, { k: 'label', l: 'Etiqueta (ej. Servidor producción)', req: true },
   { k: 'host', l: 'Host / URL' }, { k: 'port', l: 'Puerto' }, { k: 'username', l: 'Usuario' },

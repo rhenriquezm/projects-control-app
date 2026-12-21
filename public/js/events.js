@@ -13,6 +13,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', async (e) => {
   const el = e.target;
   if (el.id === 'pf-input') { const files = [...el.files]; el.value = ''; uploadFiles(files); return; }
+  const fk = { 'f-status': 'fs', 'f-client': 'fc', 'f-tag': 'ft' }[el.id];
+  if (fk) { state[fk] = el.value; document.getElementById('plist-items').innerHTML = plistItems(); return; }
   if (!el.matches || !el.matches('[data-a="ts"]')) return;
   state.fk = focusKey(el);
   document.querySelectorAll('[data-a="ts"]').forEach((x) => (x.disabled = true)); // evita clics a mitad de guardado
@@ -43,8 +45,14 @@ export async function moveTask(tid, before) {
 function dropBefore(row, clientY) {
   const r = row.getBoundingClientRect();
   if (clientY <= r.top + r.height / 2) return row.dataset.t;
-  const next = row.nextElementSibling;
-  return next && next.classList.contains('task') ? next.dataset.t : null;
+  const next = siblingTask(row, 1);
+  return next ? next.dataset.t : null;
+}
+// Fila de tarea vecina dentro del mismo grupo (las subtareas viven en un contenedor aparte y se saltan)
+function siblingTask(row, dir) {
+  let n = dir < 0 ? row.previousElementSibling : row.nextElementSibling;
+  while (n && !n.classList.contains('task')) n = dir < 0 ? n.previousElementSibling : n.nextElementSibling;
+  return n;
 }
 document.addEventListener('dragstart', (e) => {
   const g = e.target.closest && e.target.closest('[data-a="tgrip"]'); if (!g) return;
@@ -75,11 +83,11 @@ document.addEventListener('keydown', (e) => {
   const g = e.target.closest && e.target.closest('[data-a="tgrip"]');
   if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || layers.length) return;
   e.preventDefault();
-  const row = g.closest('.task'), nb = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
-  if (!nb || !nb.classList.contains('task')) return;
+  const row = g.closest('.task'), nb = siblingTask(row, e.key === 'ArrowUp' ? -1 : 1);
+  if (!nb) return;
   state.fk = focusKey(g);
   if (e.key === 'ArrowUp') moveTask(g.dataset.i, nb.dataset.t);
-  else moveTask(g.dataset.i, nb.nextElementSibling && nb.nextElementSibling.classList.contains('task') ? nb.nextElementSibling.dataset.t : null);
+  else { const after = siblingTask(nb, 1); moveTask(g.dataset.i, after ? after.dataset.t : null); }
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'tq') { state.tq = e.target.value; const l = document.getElementById('tasks-list'), p = current(); if (l && p) l.innerHTML = tasksHtml(p); return; }

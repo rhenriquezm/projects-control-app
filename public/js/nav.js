@@ -1,12 +1,13 @@
 import { api } from './net.js';
 import { $app, state } from './state.js';
-import { esc, narrow } from './util.js';
+import { esc, narrow, today } from './util.js';
 import { render } from './views.js';
 
 // ---------- Navegación por hash (#p/ID) ----------
 export const hashId = () => { const m = /^#p\/(.+)$/.exec(location.hash); return m ? m[1] : null; };
-export const idFromHref = (h) => { const m = /#p\/(.+)$/.exec(h || ''); return m ? m[1] : null; };
+export const idFromHref = (h) => { if (/#hoy$/.test(h || '')) return 'hoy'; const m = /#p\/(.+)$/.exec(h || ''); return m ? m[1] : null; };
 export function applyHash() {
+  state.today = location.hash === '#hoy';
   const id = hashId();
   const ok = id && state.projects.some((p) => p.id === id);
   if (state.sel !== (ok ? id : null)) state.tq = ''; // el filtro de tareas es por proyecto
@@ -19,8 +20,8 @@ export function toMain() {
   if (narrow() && state.sel && m) m.scrollIntoView(); else window.scrollTo(0, 0);
 }
 export function navigate(id) {
-  if ((hashId() || null) === (id || null)) { state.menu = false; render(); toMain(); } // mismo destino: no hay hashchange
-  else location.hash = id ? '#p/' + id : '';
+  if ((id === 'hoy' ? location.hash === '#hoy' : !state.today && (hashId() || null) === (id || null))) { state.menu = false; render(); toMain(); } // mismo destino: no hay hashchange
+  else location.hash = id === 'hoy' ? '#hoy' : id ? '#p/' + id : '';
 }
 window.addEventListener('hashchange', () => {
   if (!state.user || !state.loaded) return;
@@ -32,13 +33,14 @@ export async function refresh() {
   state.projects = await api('GET', 'projects');
   state.loaded = true; applyHash();
   if (state.act && state.act.pid === state.sel) { try { state.act.items = await api('GET', `projects/${state.sel}/activity?limit=50`); } catch { /* el historial es opcional */ } }
+  try { state.alerts = await api('GET', 'alerts?today=' + today()); } catch { /* los avisos son opcionales */ }
   render();
 }
 
 export async function boot() {
   $app.innerHTML = '<div class="boot" role="status">Cargando…</div>';
   try {
-    state.user = (await api('GET', 'me')).username;
+    const me = await api('GET', 'me'); state.user = me.username; state.totp = !!me.totp;
     state.meta = await api('GET', 'meta');
     await refresh();
   } catch (e) {

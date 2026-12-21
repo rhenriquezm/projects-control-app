@@ -11,9 +11,10 @@ const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'db-
 
 function checkNormalize() {
   const d = normalize(fixture);
-  assert.deepStrictEqual([d.users.length, d.projects.length, d.tasks.length, d.branches.length, d.credentials.length], [1, 2, 4, 2, 2]);
-  assert.deepStrictEqual(d.tasks.map((t) => t.status), ['done', 'todo', 'doing', 'done'], 'done antiguo -> status');
-  assert.deepStrictEqual(d.tasks.map((t) => t.position), [1, 2, 3, 4]);
+  assert.deepStrictEqual([d.users.length, d.projects.length, d.tasks.length, d.branches.length, d.credentials.length], [1, 2, 5, 2, 2]);
+  assert.deepStrictEqual(d.tasks.map((t) => t.status), ['done', 'todo', 'doing', 'done', 'todo'], 'done antiguo -> status');
+  assert.deepStrictEqual(d.tasks.map((t) => t.position), [2, 3, 4, 5, 1], 'las subtareas se insertan después de su padre y conservan su posición');
+  assert.strictEqual(d.tasks[4].parent_id, 'ccccccccccccccc1');
   assert.strictEqual(d.credentials[0].secret, fixture.projects[0].credentials[0].secret, 'el secreto se copia tal cual');
   assert.strictEqual(d.projects[0].updated_at.toISOString(), '2025-02-01T08:30:00.000Z');
   const sql = buildSql(d);
@@ -35,7 +36,7 @@ async function checkMysql() {
     await conn.query(fs.readFileSync(sqlFile, 'utf8'));
     await conn.query(fs.readFileSync(sqlFile, 'utf8')); // idempotente
     const [[c]] = await conn.query('SELECT (SELECT COUNT(*) FROM tasks) AS t, (SELECT COUNT(*) FROM credentials) AS c, (SELECT COUNT(*) FROM branches) AS b');
-    assert.deepStrictEqual([Number(c.t), Number(c.c), Number(c.b)], [4, 2, 2], 'modo B: conteos');
+    assert.deepStrictEqual([Number(c.t), Number(c.c), Number(c.b)], [5, 2, 2], 'modo B: conteos');
     await conn.end();
 
     // Modo A: sobre base vacía (la app crea el esquema) y repetido
@@ -44,7 +45,7 @@ async function checkMysql() {
     const { migrate } = require('../scripts/migrate-json-to-mysql');
     let res = await migrate(normalize(fixture));
     res = await migrate(normalize(fixture));
-    assert.deepStrictEqual(Object.values(res).map((x) => x.actual), [1, 2, 4, 2, 2], 'modo A idempotente');
+    assert.deepStrictEqual(Object.values(res).map((x) => x.actual), [1, 2, 5, 2, 2, 1], 'modo A idempotente');
 
     // Lectura con la capa de datos: forma idéntica a la del modo json
     const store = require('../lib/store');
@@ -54,9 +55,12 @@ async function checkMysql() {
     const p = ps.find((x) => x.id === 'bbbbbbbbbbbbbbb1');
     assert.strictEqual(p.name, 'Proyecto ñandú 🚀');
     assert.strictEqual(p.notes, fixture.projects[0].notes);
-    assert.deepStrictEqual(p.tasks.map((t) => [t.status, t.done]), [['done', true], ['todo', false], ['doing', false], ['done', true]]);
+    assert.deepStrictEqual(p.tasks.map((t) => [t.status, t.done]), [['todo', false], ['done', true], ['todo', false], ['doing', false], ['done', true]]);
+    assert.deepStrictEqual([p.client, p.tags], ['Cliente Ñandú', ['wordpress', 'chile']], 'cliente y etiquetas migrados');
+    assert.deepStrictEqual([p.tasks[0].parentId, p.tasks[0].dueDate, p.tasks[0].priority], ['ccccccccccccccc1', '2027-05-06', 2], 'subtarea migrada');
     assert.deepStrictEqual(p.branches.map((b) => b.name), ['main', 'Main'], 'ramas distinguen mayúsculas');
     assert.strictEqual(p.credentials[0].secret, fixture.projects[0].credentials[0].secret);
+    assert.deepStrictEqual(p.reminders.map((r) => [r.kind, r.label, r.dueDate, r.notifyDays]), [['dominio', 'ejemplo.test', '2027-03-01', 20]], 'vencimientos migrados');
     assert.strictEqual(p.updatedAt, '2025-02-01T08:30:00.000Z');
     assert.strictEqual((await store.findUserByName('admin')).id, 'aaaaaaaaaaaaaaa1');
     // sync-branches: añade nuevas, marca como eliminadas las activas que ya no existen, sin duplicar
