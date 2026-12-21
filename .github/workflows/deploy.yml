@@ -38,6 +38,10 @@ jobs:
             **/.git*/**
             .github/**
             .claude/**
+            CLAUDE.md
+            CLAUDE.local.md
+            CLAUDE.local.md.example
+            .mcp.json
             docs/**
             tests/**
             .env

@@ -1,0 +1,12 @@
+# CLAUDE.local.md — preferencias personales (NO versionado)
+
+Copia este archivo a `CLAUDE.local.md` (está en .gitignore) y ajústalo. Aquí van solo preferencias tuyas; nada de secretos si luego lo compartes.
+
+## Preferencias
+- Idioma de respuesta: español.
+- Nivel de detalle en reportes: breve.
+- Puerto local para pruebas: 3100 (evita choques con otros proyectos).
+
+## Entorno local
+- Ruta de Chrome para capturas: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+- Notas de tu máquina (versiones, alias, etc.).

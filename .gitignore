@@ -7,3 +7,7 @@ data/*
 
 # Notas privadas (hallazgos de seguridad pendientes): no se versionan mientras el repo sea público
 docs/revision-seguridad.md
+
+# Configuración personal de Claude Code (no se versiona)
+CLAUDE.local.md
+.claude/settings.local.json
