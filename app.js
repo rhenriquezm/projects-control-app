@@ -89,6 +89,7 @@ router.post('/api/login', ah(async (req, res) => {
   }
   attempts.delete(ip);
   setSession(res, user);
+  await logEvent(null, 'login', 'Inicio de sesión');
   res.json({ username: user.username });
 }));
 router.post('/api/logout', (req, res) => {
@@ -120,6 +121,7 @@ router.post('/api/password', auth, ah(async (req, res) => {
   const hash = bcrypt.hashSync(newPassword, 12);
   await store.updateUserHash(req.user.id, hash);
   setSession(res, { id: req.user.id, hash });
+  await logEvent(null, 'password', 'Contraseña de la cuenta cambiada');
   res.json({ ok: true });
 }));
 
@@ -132,8 +134,17 @@ const MAX_ITEMS = 200;
 
 function publicCred(c) {
   const { secret, ...rest } = c;
-  return { ...rest, hasPassword: !!secret };
+  return { ...rest, hasPassword: !!secret, rotatedAt: c.rotatedAt || null, revealCount: c.revealCount || 0, lastRevealedAt: c.lastRevealedAt || null };
 }
+// Bitácora: solo etiquetas y nombres de campos, nunca valores ni secretos. Si falla, la operación principal no se ve afectada.
+async function logEvent(pid, kind, message) {
+  try { await store.addActivity(pid || null, kind, String(message).replace(/\s+/g, ' ').slice(0, 300)); }
+  catch (e) { console.error('bitácora:', e.code || e.message); }
+}
+// Nombres (en español) de los campos que llegan en el cuerpo de una edición
+const changedFields = (b, names) => Object.keys(names).filter((k) => k in b).map((k) => names[k]).join(', ');
+const PROJECT_FIELD_NAMES = { name: 'nombre', description: 'descripción', status: 'estado', progress: 'avance', repoUrl: 'repositorio', prodUrl: 'URL de producción', stagingUrl: 'URL de staging', notes: 'notas' };
+const CRED_FIELD_NAMES = { type: 'tipo', label: 'etiqueta', host: 'host', port: 'puerto', username: 'usuario', password: 'contraseña', clearPassword: 'contraseña', notes: 'notas' };
 // Los adjuntos nunca exponen su clave en disco (`stored`)
 function publicProject(p) {
   return { ...p, credentials: (p.credentials || []).map(publicCred),
@@ -169,6 +180,7 @@ router.post('/api/projects', auth, ah(async (req, res) => {
   if (!p.name) return res.status(400).json({ error: 'El nombre es obligatorio' });
   p.updatedAt = p.createdAt;
   await store.createProject(p);
+  await logEvent(p.id, 'project', 'Proyecto creado');
   res.status(201).json(publicProject(p));
 }));
 
@@ -179,34 +191,45 @@ router.put('/api/projects/:pid', auth, ah(async (req, res) => {
   });
   if (failure(res, r)) return;
   if (r.code === 'aborted') return res.status(400).json({ error: 'El nombre es obligatorio' });
+  await logEvent(req.params.pid, 'project', 'Proyecto editado: ' + (changedFields(req.body || {}, PROJECT_FIELD_NAMES) || 'sin cambios') + ('status' in (req.body || {}) ? ' (' + r.project.status + ')' : ''));
   res.json(publicProject(r.project));
 }));
 
 router.delete('/api/projects/:pid', auth, ah(async (req, res) => {
-  const files = storedOf(await store.getProject(req.params.pid));
+  const prev = await store.getProject(req.params.pid);
+  const files = storedOf(prev);
   const r = await store.deleteProject(req.params.pid);
   if (failure(res, r)) return;
   await uploads.removeAll(files);
+  await logEvent(null, 'project', 'Proyecto eliminado: ' + (prev ? prev.name : ''));
   res.json({ ok: true });
 }));
 
 // ---------- Tareas y ramas (operaciones individuales: nunca se reemplaza la lista completa) ----------
+const NOUN = { tasks: 'Tarea', branches: 'Rama' };
+const itemLabel = (i) => (i ? i.text || i.name || '' : '');
 function listRoutes(kind, make, patch) {
   router.post(`/api/projects/:pid/${kind}`, auth, ah(async (req, res) => {
     const item = make(req.body || {});
     if (!item.text && !item.name) return res.status(400).json({ error: 'Falta el texto o el nombre' });
     const r = await store.addChild(req.params.pid, kind, item, MAX_ITEMS);
     if (failure(res, r)) return;
+    await logEvent(req.params.pid, kind, `${NOUN[kind]} agregada: ${itemLabel(item)}`);
     res.status(201).json(publicProject(r.project));
   }));
   router.put(`/api/projects/:pid/${kind}/:iid`, auth, ah(async (req, res) => {
     const r = await store.updateChild(req.params.pid, kind, req.params.iid, (item) => patch(item, req.body || {}));
     if (failure(res, r)) return;
+    const b = req.body || {}, st = b.status || (b.done ? 'done' : '');
+    await logEvent(req.params.pid, kind, `${NOUN[kind]} «${itemLabel(r.item)}»: ` + (st && Object.keys(b).length === 1 ? 'estado ' + st : 'editada' + (st ? ' (estado ' + st + ')' : '')));
     res.json(publicProject(r.project));
   }));
   router.delete(`/api/projects/:pid/${kind}/:iid`, auth, ah(async (req, res) => {
+    const prev = await store.getProject(req.params.pid);
     const r = await store.deleteChild(req.params.pid, kind, req.params.iid);
     if (failure(res, r)) return;
+    const old = prev && prev[kind].find((x) => x.id === req.params.iid);
+    if (old) await logEvent(req.params.pid, kind, `${NOUN[kind]} quitada: ${itemLabel(old)}`);
     res.json(publicProject(r.project));
   }));
 }
@@ -225,6 +248,7 @@ router.post('/api/projects/:pid/files', auth, rawBody, ah(async (req, res) => {
   if (r.code !== 'ok') await uploads.remove(file.stored);
   if (r.code === 'limit') r.code = 'filelimit';
   if (failure(res, r)) return;
+  await logEvent(req.params.pid, 'file', 'Documento subido: ' + file.name);
   res.status(201).json(publicProject(r.project));
 }));
 router.get('/api/projects/:pid/files/:fid', auth, ah(async (req, res) => {
@@ -242,9 +266,11 @@ router.get('/api/projects/:pid/files/:fid', auth, ah(async (req, res) => {
   });
 }));
 router.delete('/api/projects/:pid/files/:fid', auth, ah(async (req, res) => {
+  const prev = await store.getFile(req.params.pid, req.params.fid);
   const r = await store.deleteFile(req.params.pid, req.params.fid);
   if (failure(res, r, 'Archivo no encontrado')) return;
   await uploads.remove(r.stored);
+  await logEvent(req.params.pid, 'file', 'Documento quitado: ' + (prev ? prev.name : ''));
   res.json(publicProject(r.project));
 }));
 
@@ -272,15 +298,16 @@ listRoutes('branches',
 function applyCred(c, b) {
   if ('type' in b) c.type = CRED_TYPES.includes(b.type) ? b.type : 'otro';
   for (const [k, max] of [['label', 120], ['host', 300], ['port', 8], ['username', 200], ['notes', 1000]]) if (k in b) c[k] = str(b[k], max);
-  if (typeof b.password === 'string' && b.password !== '') c.secret = encrypt(b.password.slice(0, 1000));
-  if (b.clearPassword) c.secret = '';
+  if (typeof b.password === 'string' && b.password !== '') { c.secret = encrypt(b.password.slice(0, 1000)); c.rotatedAt = new Date().toISOString(); }
+  if (b.clearPassword) { c.secret = ''; c.rotatedAt = null; }
 }
 router.post('/api/projects/:pid/credentials', auth, ah(async (req, res) => {
-  const c = { id: id(), type: 'otro', label: '', host: '', port: '', username: '', secret: '', notes: '' };
+  const c = { id: id(), type: 'otro', label: '', host: '', port: '', username: '', secret: '', notes: '', rotatedAt: null, revealCount: 0, lastRevealedAt: null };
   applyCred(c, req.body || {});
   if (!c.label) return res.status(400).json({ error: 'La etiqueta es obligatoria' });
   const r = await store.addChild(req.params.pid, 'credentials', c, 0);
   if (failure(res, r)) return;
+  await logEvent(req.params.pid, 'credential', 'Acceso agregado: ' + c.label);
   res.status(201).json(publicCred(c));
 }));
 router.put('/api/projects/:pid/credentials/:cid', auth, ah(async (req, res) => {
@@ -290,12 +317,23 @@ router.put('/api/projects/:pid/credentials/:cid', auth, ah(async (req, res) => {
   });
   if (failure(res, r, 'Credencial no encontrada')) return;
   if (r.code === 'aborted') return res.status(400).json({ error: 'La etiqueta es obligatoria' });
+  await logEvent(req.params.pid, 'credential', `Acceso «${r.item.label}» editado: ` + (changedFields(req.body || {}, CRED_FIELD_NAMES) || 'sin cambios'));
   res.json(publicCred(r.item));
 }));
 router.delete('/api/projects/:pid/credentials/:cid', auth, ah(async (req, res) => {
+  const prev = await store.getProject(req.params.pid);
   const r = await store.deleteChild(req.params.pid, 'credentials', req.params.cid, false);
   if (failure(res, r)) return;
+  const old = prev && prev.credentials.find((x) => x.id === req.params.cid);
+  if (old) await logEvent(req.params.pid, 'credential', 'Acceso quitado: ' + old.label);
   res.json({ ok: true });
+}));
+// Marca la credencial como rotada hoy (la contraseña ya se cambió en el sistema de destino)
+router.post('/api/projects/:pid/credentials/:cid/rotated', auth, ah(async (req, res) => {
+  const r = await store.updateChild(req.params.pid, 'credentials', req.params.cid, (c) => { c.rotatedAt = new Date().toISOString(); });
+  if (failure(res, r, 'Credencial no encontrada')) return;
+  await logEvent(req.params.pid, 'credential', `Acceso «${r.item.label}» marcado como rotado`);
+  res.json(publicCred(r.item));
 }));
 // La contraseña solo se descifra bajo demanda
 router.get('/api/projects/:pid/credentials/:cid/secret', auth, ah(async (req, res) => {
@@ -303,8 +341,20 @@ router.get('/api/projects/:pid/credentials/:cid/secret', auth, ah(async (req, re
   if (!p) return res.status(404).json({ error: 'Proyecto no encontrado' });
   const c = p.credentials.find((x) => x.id === req.params.cid);
   if (!c) return res.status(404).json({ error: 'Credencial no encontrada' });
-  try { res.json({ password: decrypt(c.secret) }); }
-  catch { res.status(500).json({ error: 'No se pudo descifrar (¿cambió ENCRYPTION_KEY?)' }); }
+  let password;
+  try { password = decrypt(c.secret); }
+  catch { return res.status(500).json({ error: 'No se pudo descifrar (¿cambió ENCRYPTION_KEY?)' }); }
+  // El registro del revelado es best-effort: si falla, igual se entrega la contraseña
+  try { await store.touchReveal(req.params.pid, c.id); } catch (e) { console.error('revelados:', e.code || e.message); }
+  await logEvent(req.params.pid, 'reveal', 'Contraseña vista: ' + c.label);
+  res.json({ password });
+}));
+
+// ---------- Bitácora ----------
+router.get('/api/projects/:pid/activity', auth, ah(async (req, res) => {
+  if (!(await store.getProject(req.params.pid))) return res.status(404).json({ error: 'Proyecto no encontrado' });
+  const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
+  res.json(await store.listActivity(req.params.pid, limit));
 }));
 
 // ---------- Ramas de GitHub ----------
@@ -317,6 +367,7 @@ router.post('/api/projects/:pid/sync-branches', auth, ah(async (req, res) => {
   // Tras esperar a GitHub, los datos pudieron cambiar: la capa de datos relee el proyecto antes de modificarlo
   const r = await store.syncBranches(req.params.pid, names, id);
   if (failure(res, r)) return;
+  await logEvent(req.params.pid, 'branches', 'Ramas sincronizadas con GitHub');
   res.json(publicProject(r.project));
 }));
 

@@ -44,6 +44,9 @@ erDiagram
     TEXT secret "cifrado AES-256-GCM"
     VARCHAR1000 notes
     INT position
+    DATETIME rotated_at "ultima rotacion, puede ser NULL"
+    INT reveal_count
+    DATETIME last_revealed_at
   }
   project_files {
     CHAR16 id PK
@@ -53,7 +56,15 @@ erDiagram
     INT size
     DATETIME created_at
   }
+  activity_log {
+    BIGINT id PK
+    CHAR16 project_id FK "NULL = evento global"
+    VARCHAR30 kind
+    VARCHAR300 message "sin secretos"
+    DATETIME created_at
+  }
   projects ||--o{ tasks : "tiene"
   projects ||--o{ branches : "tiene"
   projects ||--o{ credentials : "guarda"
   projects ||--o{ project_files : "adjunta"
+  projects ||--o{ activity_log : "registra"

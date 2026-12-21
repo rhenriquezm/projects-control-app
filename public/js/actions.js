@@ -134,6 +134,17 @@ export const actions = {
       } catch (e) { fail(e.network || e.status ? e : new Error('No se pudo copiar. Usa «Ver» y cópiala a mano.')); }
     });
   },
+  async act(el) {
+    await withBusy(el, 'Cargando…', async () => {
+      try { state.act = { pid: proj().id, items: await api('GET', `projects/${proj().id}/activity?limit=50`) }; render(); } catch (e) { fail(e); }
+    });
+  },
+  async rot(el) {
+    const p = proj(), c = p.credentials.find((x) => x.id === el.dataset.i); if (!c) return;
+    await withBusy(el, null, async () => {
+      try { await api('POST', `projects/${p.id}/credentials/${c.id}/rotated`); await refresh(); toast('Marcada como rotada hoy'); } catch (e) { fail(e); }
+    });
+  },
   pwt(el) {
     const input = el.previousElementSibling, show = input.type === 'password';
     input.type = show ? 'text' : 'password';

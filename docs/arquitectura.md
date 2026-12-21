@@ -43,6 +43,8 @@ Todas las rutas cuelgan de `BASE_PATH` (en producción `/proyectos`) y, salvo el
 | POST / PUT / DELETE | `/api/projects/:pid/branches[/:iid]` | Ramas |
 | POST / PUT / DELETE | `/api/projects/:pid/credentials[/:cid]` | Accesos; contraseña cifrada al guardar |
 | GET | `/api/projects/:pid/credentials/:cid/secret` | Descifra la contraseña bajo demanda |
+| POST | `/api/projects/:pid/credentials/:cid/rotated` | Marca la credencial como rotada hoy |
+| GET | `/api/projects/:pid/activity?limit=` | Bitácora del proyecto (sin secretos; se conservan 500 eventos por proyecto y 200 globales) |
 | POST | `/api/projects/:pid/sync-branches` | Sincroniza ramas desde GitHub |
 | POST | `/api/projects/:pid/files?name=` | Sube un archivo (cuerpo crudo, máx. 10 MB) |
 | GET / DELETE | `/api/projects/:pid/files/:fid` | Descarga (como adjunto) / elimina |
@@ -67,6 +69,7 @@ Las operaciones sobre tareas, ramas y credenciales son **individuales**: nunca s
 | `001_init.sql` | `users`, `projects`, `tasks`, `branches`, `credentials` |
 | `002_task_files.sql` | Adjuntos por tarea (reemplazado por la 003) |
 | `003_project_files.sql` | Retira `task_files` y crea `project_files` |
+| `004_activity_credentials.sql` | `activity_log` y, en `credentials`, `rotated_at`, `reveal_count`, `last_revealed_at` (ALTER idempotente) |
 
 Reglas: solo se agregan archivos nuevos y numerados; nunca se edita uno ya aplicado. Se aplican al arrancar con un bloqueo `GET_LOCK` para que varios procesos de Passenger no choquen.
 

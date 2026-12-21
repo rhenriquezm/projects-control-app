@@ -37,6 +37,19 @@ export const badge = (st) => `<span class="badge s-${st}">${LABEL[st]}</span>`;
 export const dot = (st) => `<span class="dot s-${st}"><span class="sr-only">Estado: ${esc(LABEL[st])}</span></span>`;
 export const sortedProjects = () => [...state.projects].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.name.localeCompare(b.name));
 
+// Antigüedad de la contraseña y veces que se ha visto (avisa a partir de 90 días sin rotar)
+export function credMeta(c) {
+  const days = c.rotatedAt ? Math.floor((Date.now() - new Date(c.rotatedAt)) / 86400000) : null;
+  const rot = c.rotatedAt ? `Rotada ${ago(c.rotatedAt)}` : 'Sin fecha de rotación';
+  const seen = c.revealCount ? ` · Vista ${c.revealCount} ${c.revealCount === 1 ? 'vez' : 'veces'} (última ${ago(c.lastRevealedAt)})` : '';
+  return `<div class="mute cmeta${days !== null && days >= 90 ? ' warn' : ''}">${rot}${days !== null && days >= 90 ? ' · conviene rotarla' : ''}${seen}</div>`;
+}
+const when = (iso) => new Date(iso).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' });
+export function activityHtml(p) {
+  if (!state.act || state.act.pid !== p.id) return '<div class="empty">Pulsa «Ver actividad» para cargar el historial de cambios del proyecto.</div>';
+  return state.act.items.map((a) => `<div class="fitem"><span class="fn">${esc(a.message)}</span><span class="mute fs">${esc(when(a.at))}</span></div>`).join('') || '<div class="empty">Sin actividad registrada.</div>';
+}
+
 export function plistItems() {
   const all = sortedProjects();
   if (!all.length) return '<div class="empty pad">Aún no hay proyectos</div>';
@@ -180,11 +193,14 @@ export function detail(p) {
       return `<div class="cred"><span class="typeic" title="${esc(LABEL[c.type] || c.type)}">${ico(CRED_ICON[c.type] || 'key')}</span>
       <div class="cr-main"><b>${lb}</b><div class="mono">${linkify(c.host)}${c.port ? ':' + esc(c.port) : ''}</div>
         <div class="mono mute">${c.username ? 'usuario: ' + linkify(c.username) : ''}</div>
-        ${c.hasPassword ? `<div class="mono">clave: ${shown !== undefined ? esc(shown) : '••••••••'}</div>` : ''}
+        ${c.hasPassword ? `<div class="mono">clave: ${shown !== undefined ? esc(shown) : '••••••••'}</div>${credMeta(c)}` : ''}
         ${c.notes ? `<div class="mute">${linkify(c.notes)}</div>` : ''}</div>
-      <span class="row acts">${c.hasPassword ? `<button type="button" class="sm" data-a="rv" data-i="${i}" aria-label="${shown !== undefined ? 'Ocultar' : 'Ver'} contraseña de ${lb}" title="${shown !== undefined ? 'Ocultar' : 'Ver'} contraseña">${shown !== undefined ? ico('eyeOff') : ico('eye')}<span class="lbl">${shown !== undefined ? 'Ocultar' : 'Ver'}</span></button><button type="button" class="sm" data-a="cp" data-i="${i}" aria-label="Copiar contraseña de ${lb}" title="Copiar contraseña">${ico('copy')}<span class="lbl">Copiar</span></button>` : ''}
+      <span class="row acts">${c.hasPassword ? `<button type="button" class="sm" data-a="rot" data-i="${i}" aria-label="Marcar como rotada la contraseña de ${lb}" title="Marcar como rotada (ya la cambiaste en el sistema de destino)">${ico('refresh')}<span class="lbl">Rotada</span></button><button type="button" class="sm" data-a="rv" data-i="${i}" aria-label="${shown !== undefined ? 'Ocultar' : 'Ver'} contraseña de ${lb}" title="${shown !== undefined ? 'Ocultar' : 'Ver'} contraseña">${shown !== undefined ? ico('eyeOff') : ico('eye')}<span class="lbl">${shown !== undefined ? 'Ocultar' : 'Ver'}</span></button><button type="button" class="sm" data-a="cp" data-i="${i}" aria-label="Copiar contraseña de ${lb}" title="Copiar contraseña">${ico('copy')}<span class="lbl">Copiar</span></button>` : ''}
         <button type="button" class="sm" data-a="ec" data-i="${i}" aria-label="Editar acceso ${lb}" title="Editar acceso">${ico('edit')}<span class="lbl">Editar</span></button><button type="button" class="sm danger" data-a="dc" data-i="${i}" aria-label="Quitar acceso ${lb}" title="Quitar acceso">${ico('x')}</button></span></div>`;
     }).join('') || '<div class="empty">Sin accesos guardados.</div>'}</div>
+
+  <div class="card"><h3><span class="row ttl">${ico('clock')}Actividad</span><button type="button" class="sm" data-a="act">${ico('refresh')}${state.act && state.act.pid === p.id ? 'Actualizar' : 'Ver actividad'}</button></h3>
+    ${activityHtml(p)}</div>
 
   <div class="card"><h3>${ico('note')}Notas</h3><div class="notes">${esc(p.notes) || '<span class="mute">—</span>'}</div></div>`;
 }

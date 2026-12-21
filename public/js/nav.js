@@ -30,7 +30,9 @@ window.addEventListener('hashchange', () => {
 
 export async function refresh() {
   state.projects = await api('GET', 'projects');
-  state.loaded = true; applyHash(); render();
+  state.loaded = true; applyHash();
+  if (state.act && state.act.pid === state.sel) { try { state.act.items = await api('GET', `projects/${state.sel}/activity?limit=50`); } catch { /* el historial es opcional */ } }
+  render();
 }
 
 export async function boot() {

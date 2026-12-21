@@ -67,6 +67,32 @@ async function scenario(mode) {
     }
     assert.strictEqual((await call('GET', `api/projects/${p.id}/credentials/${c.id}/secret`, null, cookie)).body.password, 's3cr3t!');
 
+    // --- Bitácora, revelados y rotación ---
+    const cList = async () => (await call('GET', 'api/projects', null, cookie)).body.find((x) => x.id === p.id).credentials.find((x) => x.id === c.id);
+    let cc = await cList();
+    assert.strictEqual(cc.revealCount, 1, 'revelar suma 1 al contador');
+    assert.ok(cc.lastRevealedAt && cc.rotatedAt, 'hay fecha de último revelado y de rotación (se fijó con la contraseña)');
+    await call('GET', `api/projects/${p.id}/credentials/${c.id}/secret`, null, cookie);
+    assert.strictEqual((await cList()).revealCount, 2);
+    const before = (await cList()).rotatedAt; await wait(20);
+    assert.strictEqual((await call('POST', `api/projects/${p.id}/credentials/${c.id}/rotated`, {}, cookie)).status, 200);
+    assert.ok((await cList()).rotatedAt > before, 'marcar rotada actualiza la fecha');
+    assert.strictEqual((await call('POST', `api/projects/${p.id}/credentials/nope/rotated`, {}, cookie)).status, 404);
+    const act = await call('GET', `api/projects/${p.id}/activity`, null, cookie);
+    assert.strictEqual(act.status, 200);
+    assert.ok(act.body.some((e) => e.kind === 'reveal') && act.body.some((e) => e.kind === 'credential'), 'la bitácora registra revelados y cambios de accesos');
+    assert.ok(!JSON.stringify(act.body).includes('s3cr3t'), 'la bitácora nunca contiene secretos');
+    assert.strictEqual((await call('GET', 'api/projects/nope/activity', null, cookie)).status, 404);
+    assert.strictEqual((await call('GET', `api/projects/${p.id}/activity?limit=1`, null, cookie)).body.length, 1);
+    // Purga: solo se conservan 500 eventos por proyecto
+    for (let i = 0; i < 505; i++) await call('PUT', `api/projects/${p.id}`, { description: 'd' + i }, cookie);
+    const countAct = async () => {
+      if (mode === 'json') return JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8')).activity.filter((a) => a.pid === p.id).length;
+      const conn = await require('mysql2/promise').createConnection(testDb(true));
+      const [[r]] = await conn.query('SELECT COUNT(*) AS n FROM activity_log WHERE project_id = ?', [p.id]); await conn.end(); return Number(r.n);
+    };
+    assert.strictEqual(await countAct(), 500, 'la bitácora conserva 500 eventos por proyecto');
+
     // --- Varios procesos (como Passenger) comparten los mismos datos: nada debe perderse ---
     const PORT2 = PORT + 1;
     const srv2 = spawn('node', ['app.js'], { cwd: root, env: { ...env, PORT: String(PORT2) }, stdio: 'inherit' });
@@ -177,6 +203,9 @@ async function scenario(mode) {
       assert.strictEqual((await call('DELETE', `api/projects/${p.id}`, null, cookie)).status, 200);
       assert.strictEqual(fs.readdirSync(dir).length, 0, 'ídem con el proyecto principal');
     }
+    // Borrar el proyecto borra su bitácora (queda solo el evento global de eliminación)
+    assert.strictEqual((await call('GET', `api/projects/${p.id}/activity`, null, cookie)).status, 404);
+    assert.strictEqual(await countAct(), 0, 'la bitácora del proyecto se borra con él');
 
     // --- Cambio de contraseña ---
     const pw = (b, ck = cookie) => call('POST', 'api/password', b, ck);

@@ -59,6 +59,7 @@ function normalize(json, now = new Date()) {
         id: cid, project_id: id, type: CRED_TYPES.includes(c.type) ? c.type : 'otro', label: s(c.label, 120) || '(sin etiqueta)',
         host: s(c.host, 300), port: s(c.port, 8), username: s(c.username, 200), secret: c.secret ? String(c.secret) : '',
         notes: s(c.notes, 1000), position: i + 1,
+        rotated_at: date(c.rotatedAt, null), reveal_count: Math.max(0, parseInt(c.revealCount, 10) || 0), last_revealed_at: date(c.lastRevealedAt, null),
       });
     });
   }
@@ -72,9 +73,9 @@ const TABLES = [
     ['name', 'description', 'status', 'progress', 'repo_url', 'prod_url', 'staging_url', 'notes', 'updated_at']],
   ['tasks', ['id', 'project_id', 'text', 'status', 'position'], (r) => [r.id, r.project_id, r.text, r.status, r.position], ['text', 'status', 'position']],
   ['branches', ['id', 'project_id', 'name', 'status', 'note', 'position'], (r) => [r.id, r.project_id, r.name, r.status, r.note, r.position], ['status', 'note', 'position']],
-  ['credentials', ['id', 'project_id', 'type', 'label', 'host', 'port', 'username', 'secret', 'notes', 'position'],
-    (r) => [r.id, r.project_id, r.type, r.label, r.host, r.port, r.username, r.secret, r.notes, r.position],
-    ['type', 'label', 'host', 'port', 'username', 'secret', 'notes', 'position']],
+  ['credentials', ['id', 'project_id', 'type', 'label', 'host', 'port', 'username', 'secret', 'notes', 'position', 'rotated_at', 'reveal_count', 'last_revealed_at'],
+    (r) => [r.id, r.project_id, r.type, r.label, r.host, r.port, r.username, r.secret, r.notes, r.position, r.rotated_at, r.reveal_count, r.last_revealed_at],
+    ['type', 'label', 'host', 'port', 'username', 'secret', 'notes', 'position', 'rotated_at', 'reveal_count', 'last_revealed_at']],
 ];
 const DATA_KEY = { users: 'users', projects: 'projects', tasks: 'tasks', branches: 'branches', credentials: 'credentials' };
 const upsertSql = (cols, upd) => ' ON DUPLICATE KEY UPDATE ' + upd.map((c) => c + ' = VALUES(' + c + ')').join(', ');
