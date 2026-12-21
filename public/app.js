@@ -46,6 +46,8 @@
     pie: '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     chev: '<path d="m6 9 6 6 6-6"/>',
+    clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   };
   const ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
   const CRED_ICON = { servidor: 'server', ssh: 'terminal', ftp: 'ftp', panel: 'globe', base_datos: 'database', usuario: 'user', api: 'plug', otro: 'key' };
@@ -73,6 +75,23 @@
     if (!res.ok) { const err = new Error(data.error || 'Error ' + res.status); err.status = res.status; throw err; }
     return data;
   }
+
+  // Sube un archivo como cuerpo crudo (el nombre va en la URL); devuelve el proyecto actualizado
+  async function upload(url, file) {
+    let res;
+    try {
+      res = await fetch('api/' + url + '?name=' + encodeURIComponent(file.name), {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Requested-With': 'projects-app' }, body: file,
+      });
+    } catch (e) { const err = new Error('No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'); err.network = true; throw err; }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { state.user = null; closeAllLayers(); renderLogin(); const err = new Error('Sesión expirada'); err.status = 401; throw err; }
+    if (!res.ok) { const err = new Error(data.error || 'Error ' + res.status); err.status = res.status; throw err; }
+    return data;
+  }
+  const fmtSize = (n) => (n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace('.0', '') + ' MB');
+  const MAX_UPLOAD = 10 * 1024 * 1024;
 
   // ---------- Avisos (toasts) ----------
   const toastBox = (() => {
@@ -309,9 +328,9 @@
 
   // ---------- Detalle ----------
   function taskRow(t) {
-    const st = tstate(t), tx = esc(t.text), i = esc(t.id);
+    const st = tstate(t), tx = esc(t.text), i = esc(t.id), nf = (t.files || []).length;
     return `<div class="task ${st}"><select class="tstate" data-a="ts" data-i="${i}" aria-label="Estado de la tarea: ${tx}">${['todo', 'doing', 'done'].map((o) => `<option value="${o}" ${o === st ? 'selected' : ''}>${LABEL[o]}</option>`).join('')}</select>
-      <span>${tx}</span><button type="button" class="sm" data-a="et" data-i="${i}" aria-label="Editar tarea: ${tx}" title="Editar tarea">${ico('edit')}</button><button type="button" class="sm danger" data-a="dt" data-i="${i}" aria-label="Quitar tarea: ${tx}" title="Quitar tarea">${ico('x')}</button></div>`;
+      <span>${tx}</span><button type="button" class="sm files${nf ? ' has' : ''}" data-a="tf" data-i="${i}" aria-label="Archivos de la tarea: ${tx} (${nf})" title="Archivos adjuntos">${ico('clip')}${nf ? `<b>${nf}</b>` : ''}</button><button type="button" class="sm" data-a="et" data-i="${i}" aria-label="Editar tarea: ${tx}" title="Editar tarea">${ico('edit')}</button><button type="button" class="sm danger" data-a="dt" data-i="${i}" aria-label="Quitar tarea: ${tx}" title="Quitar tarea">${ico('x')}</button></div>`;
   }
   function tasksHtml(p) {
     const ts = p.tasks || [];
@@ -437,6 +456,50 @@
 
   // ---------- Acciones (delegación de eventos) ----------
   const proj = () => current();
+  // Archivos adjuntos de una tarea: lista, descarga, subida y borrado
+  function filesDialog(tid) {
+    const n = ++uid, pid = proj().id;
+    const task = () => { const t = proj().tasks.find((x) => x.id === tid); return t || { text: '', files: [] }; };
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fd${n}-t">
+      <h3 id="fd${n}-t" class="mtitle"></h3><div class="help">Documentación de la tarea. Máximo 10 MB por archivo y 20 por tarea (PDF, texto, Office, imágenes, ZIP).</div>
+      <div class="flist" id="fd${n}-l"></div>
+      <div class="err" role="alert" hidden></div>
+      <input type="file" hidden id="fd${n}-f">
+      <div class="row actions"><button type="button" data-c="0">Cerrar</button><button type="button" class="primary" data-c="up">${ico('plus')}Subir archivo</button></div></div>`;
+    const list = bg.querySelector('.flist'), err = bg.querySelector('.err'), input = bg.querySelector('input[type=file]'), upBtn = bg.querySelector('[data-c="up"]');
+    const paint = () => {
+      const t = task();
+      bg.querySelector('.mtitle').textContent = 'Archivos — ' + t.text;
+      list.innerHTML = (t.files || []).length ? t.files.map((f) => `<div class="fitem"><span class="fn">${ico('note')}<a href="api/projects/${esc(pid)}/tasks/${esc(tid)}/files/${esc(f.id)}" download>${esc(f.name)}</a></span>
+        <span class="mute fs">${fmtSize(f.size)}</span><button type="button" class="sm danger" data-d="${esc(f.id)}" aria-label="Quitar archivo: ${esc(f.name)}" title="Quitar archivo">${ico('trash')}</button></div>`).join('')
+        : '<div class="empty">Sin archivos adjuntos.</div>';
+    };
+    const showErr = (m) => { err.textContent = m || ''; err.hidden = !m; };
+    const l = openLayer(bg, () => closeLayer(l));
+    bg.querySelector('[data-c="0"]').onclick = () => closeLayer(l);
+    backdrop(bg, () => closeLayer(l));
+    upBtn.onclick = () => input.click();
+    input.onchange = async () => {
+      const f = input.files[0]; input.value = '';
+      if (!f) return;
+      showErr('');
+      if (f.size > MAX_UPLOAD) return showErr('El archivo supera el máximo de 10 MB.');
+      await withBusy(upBtn, 'Subiendo…', async () => {
+        try { await upload(`projects/${pid}/tasks/${tid}/files`, f); await refresh(); paint(); } catch (e) { if (e.status !== 401) showErr(e.message); }
+      });
+    };
+    list.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      const f = task().files.find((x) => x.id === b.dataset.d); if (!f) return;
+      if (!(await confirmDialog({ title: `¿Quitar «${f.name}»?`, message: 'El archivo se borrará del servidor. No se puede deshacer.', confirmText: 'Quitar archivo' }))) return;
+      showErr('');
+      await withBusy(b, null, async () => {
+        try { await api('DELETE', `projects/${pid}/tasks/${tid}/files/${f.id}`); await refresh(); paint(); } catch (er) { if (er.status !== 401) showErr(er.message); }
+      });
+    });
+    paint(); upBtn.focus();
+  }
   const tOp = async (method, url, body) => { await api(method, `projects/${proj().id}/${url}`, body); await refresh(); };
   const undoToast = (msg, fn) => toast(msg, { ms: 6000, action: { label: 'Deshacer', fn } });
   const actions = {
@@ -484,6 +547,7 @@
         undoToast('Tarea quitada', async () => { await api('POST', `projects/${p.id}/tasks`, { text: t.text, status: tstate(t) }); await refresh(); toast('Tarea restaurada (al final de su grupo)'); });
       });
     },
+    tf(el) { filesDialog(el.dataset.i); },
     toggleDone() { state.doneCollapsed = !state.doneCollapsed; render(); },
     // Ramas
     addbr() { modal('Nueva rama', BR, { status: 'activa' }, (v) => tOp('POST', 'branches', v)); },

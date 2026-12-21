@@ -106,6 +106,68 @@ async function scenario(mode) {
       assert.deepStrictEqual(after.tasks.map((x) => x.text), ['dos', 'tres']);
     } finally { srv2.kill(); }
 
+    // --- Archivos adjuntos de tareas ---
+    {
+      const tk = (await call('POST', `api/projects/${p.id}/tasks`, { text: 'con archivos' }, cookie)).body.tasks.pop();
+      const base = `api/projects/${p.id}/tasks/${tk.id}/files`;
+      const raw = (method, url, buf, ck = cookie, csrf = true) => new Promise((resolve, reject) => {
+        const headers = { 'Content-Type': 'application/octet-stream' };
+        if (csrf) headers['X-Requested-With'] = 'projects-app';
+        if (ck) headers.Cookie = ck;
+        const rq = http.request({ port: PORT, path: '/proyectos/' + url, method, headers }, (res) => {
+          const ch = []; res.on('data', (d) => ch.push(d));
+          res.on('end', () => { const b = Buffer.concat(ch); let j; try { j = JSON.parse(b.toString()); } catch { j = null; } resolve({ status: res.statusCode, body: j, raw: b, headers: res.headers }); });
+        });
+        rq.on('error', reject); if (buf) rq.write(buf); rq.end();
+      });
+      const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), crypto.randomBytes(200)]);
+      assert.strictEqual((await raw('POST', base + '?name=a.pdf', pdf, null)).status, 401, 'subir sin sesión');
+      assert.strictEqual((await raw('POST', base + '?name=a.pdf', pdf, cookie, false)).status, 403, 'subir sin CSRF');
+      assert.strictEqual((await raw('POST', base + '?name=a.html', Buffer.from('<script>1</script>'))).status, 400, 'html no permitido');
+      assert.strictEqual((await raw('POST', base + '?name=a.svg', Buffer.from('<svg/>'))).status, 400, 'svg no permitido');
+      assert.strictEqual((await raw('POST', base + '?name=a.pdf', Buffer.from('no soy un pdf'))).status, 400, 'contenido distinto a la extensión');
+      assert.strictEqual((await raw('POST', base + '?name=a.txt', Buffer.alloc(0))).status, 400, 'archivo vacío');
+      assert.strictEqual((await raw('POST', base + '?name=a.txt', Buffer.alloc(10 * 1024 * 1024 + 1, 'a'))).status, 413, 'demasiado grande');
+      assert.strictEqual((await raw('POST', `api/projects/${p.id}/tasks/inexistente/files?name=a.txt`, Buffer.from('x'))).status, 404, 'tarea inexistente');
+
+      const up = await raw('POST', base + '?name=' + encodeURIComponent('../../informe ñ.pdf'), pdf);
+      assert.strictEqual(up.status, 201, 'subida correcta');
+      const file1 = up.body.tasks.find((x) => x.id === tk.id).files[0];
+      assert.strictEqual(file1.name, 'informe ñ.pdf', 'se descartan los separadores de ruta');
+      assert.ok(!('stored' in file1) && !JSON.stringify(up.body).includes('"stored"'), 'la clave en disco no sale al cliente');
+      const dir = path.join(dataDir, 'uploads');
+      assert.strictEqual(fs.readdirSync(dir).length, 1, 'un archivo en disco');
+      assert.ok(!fs.readdirSync(dir)[0].includes('.'), 'nombre en disco aleatorio, sin extensión');
+      assert.ok(!JSON.stringify((await call('GET', 'api/projects', null, cookie)).body).includes('"stored"'), 'el listado no expone claves');
+
+      const dl = await raw('GET', `${base}/${file1.id}`, null);
+      assert.strictEqual(dl.status, 200); assert.ok(dl.raw.equals(pdf), 'el contenido descargado es idéntico');
+      assert.ok(/^attachment;/.test(dl.headers['content-disposition']) && dl.headers['x-content-type-options'] === 'nosniff', 'descarga como adjunto con nosniff');
+      assert.strictEqual((await raw('GET', `${base}/${file1.id}`, null, null)).status, 401, 'descargar sin sesión');
+      const other = (await call('POST', `api/projects/${p.id}/tasks`, { text: 'otra' }, cookie)).body.tasks.pop();
+      assert.strictEqual((await raw('GET', `api/projects/${p.id}/tasks/${other.id}/files/${file1.id}`, null)).status, 404, 'el archivo no se ve desde otra tarea');
+
+      // Límite por tarea
+      for (let i = 1; i < 20; i++) assert.strictEqual((await raw('POST', base + `?name=n${i}.txt`, Buffer.from('x' + i))).status, 201);
+      assert.strictEqual((await raw('POST', base + '?name=extra.txt', Buffer.from('x'))).status, 409, 'máximo de 20 archivos por tarea');
+      assert.strictEqual(fs.readdirSync(dir).length, 20, 'el rechazado no deja archivos huérfanos');
+
+      // Borrar un archivo y luego la tarea limpian el disco
+      const del = await raw('DELETE', `${base}/${file1.id}`, null);
+      assert.strictEqual(del.status, 200); assert.strictEqual(fs.readdirSync(dir).length, 19);
+      assert.strictEqual((await raw('DELETE', `${base}/${file1.id}`, null)).status, 404, 'ya borrado');
+      assert.strictEqual((await call('DELETE', `api/projects/${p.id}/tasks/${tk.id}`, null, cookie)).status, 200);
+      assert.strictEqual(fs.readdirSync(dir).length, 0, 'borrar la tarea borra sus archivos del disco');
+
+      // Borrar el proyecto también
+      const q = (await call('POST', 'api/projects', { name: 'Temporal' }, cookie)).body;
+      const qt = (await call('POST', `api/projects/${q.id}/tasks`, { text: 't' }, cookie)).body.tasks[0];
+      assert.strictEqual((await raw('POST', `api/projects/${q.id}/tasks/${qt.id}/files?name=z.zip`, Buffer.from('PK\u0003\u0004zz'))).status, 201);
+      assert.strictEqual(fs.readdirSync(dir).length, 1);
+      assert.strictEqual((await call('DELETE', `api/projects/${q.id}`, null, cookie)).status, 200);
+      assert.strictEqual(fs.readdirSync(dir).length, 0, 'borrar el proyecto borra sus archivos del disco');
+    }
+
     // --- Cambio de contraseña ---
     const pw = (b, ck = cookie) => call('POST', 'api/password', b, ck);
     assert.strictEqual((await call('POST', 'api/password', { currentPassword: 'x', newPassword: 'otraClave12345' })).status, 401, 'sin sesión');

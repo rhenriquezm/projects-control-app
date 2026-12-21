@@ -150,6 +150,11 @@ button.tgbtn .i { transition:transform .12s; } button.tgbtn .i.rot { transform:r
 .task button.sm { flex:none; width:28px; height:28px; padding:0; background:transparent; border-color:transparent; color:var(--mute); }
 .task button.sm:hover { border-color:var(--line2); color:var(--text); } .task button.sm.danger:hover { border-color:var(--bad); color:var(--bad); }
 .task button.sm svg { width:15px; height:15px; }
+.task button.sm.files.has { width:auto; padding:0 7px; gap:4px; display:inline-flex; align-items:center; color:var(--acc2); } .task button.sm.files b { font-size:11px; font-weight:650; }
+.flist { margin-top:12px; } .fitem { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; } .fitem:first-child { border-top:0; }
+.fitem .fn { flex:1; min-width:0; display:flex; align-items:center; gap:8px; } .fitem .fn a { overflow-wrap:anywhere; } .fitem .fn svg { flex:none; width:16px; height:16px; color:var(--mute); }
+.fitem .fs { flex:none; font-size:12px; white-space:nowrap; } .fitem button.sm { flex:none; width:28px; height:28px; padding:0; }
+.modal .help { margin-top:4px; }
 .links > div { min-width:0; overflow-wrap:anywhere; }
 .big { height:10px; margin:0 0 14px; }
 

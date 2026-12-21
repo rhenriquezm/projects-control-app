@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const store = require('./lib/store');
 const { encrypt, decrypt, sign, safeEqual, id } = require('./lib/crypto');
 const { fetchBranches } = require('./lib/github');
+const uploads = require('./lib/uploads');
 
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16 || process.env.SESSION_SECRET === 'cambiame') {
   console.error('SESSION_SECRET no definida o débil. Copia .env.example a .env y complétalo.');
@@ -133,9 +134,13 @@ function publicCred(c) {
   const { secret, ...rest } = c;
   return { ...rest, hasPassword: !!secret };
 }
+// Los adjuntos nunca exponen su clave en disco (`stored`)
+const publicTask = (t) => ({ ...t, files: (t.files || []).map(({ id, name, size, createdAt }) => ({ id, name, size, createdAt })) });
 function publicProject(p) {
-  return { ...p, credentials: (p.credentials || []).map(publicCred) };
+  return { ...p, tasks: (p.tasks || []).map(publicTask), credentials: (p.credentials || []).map(publicCred) };
 }
+// Claves en disco de los adjuntos de un proyecto (o de una de sus tareas), para borrarlos tras eliminar los datos
+const storedOf = (p, tid) => (p ? p.tasks : []).filter((t) => !tid || t.id === tid).flatMap((t) => (t.files || []).map((f) => f.stored));
 function applyProjectFields(p, b) {
   if ('name' in b) p.name = str(b.name, 120).trim();
   if ('description' in b) p.description = str(b.description);
@@ -148,6 +153,8 @@ function failure(res, r, itemMsg = 'No encontrado') {
   if (r.code === 'noproject') return res.status(404).json({ error: 'Proyecto no encontrado' });
   if (r.code === 'noitem') return res.status(404).json({ error: itemMsg });
   if (r.code === 'limit') return res.status(400).json({ error: 'Límite de ' + MAX_ITEMS + ' elementos' });
+  if (r.code === 'filelimit') return res.status(409).json({ error: 'La tarea ya tiene el máximo de ' + uploads.LIMITS.perTask + ' archivos' });
+  if (r.code === 'quota') return res.status(409).json({ error: 'Se alcanzó el espacio total disponible para archivos' });
   return null;
 }
 
@@ -176,8 +183,10 @@ router.put('/api/projects/:pid', auth, ah(async (req, res) => {
 }));
 
 router.delete('/api/projects/:pid', auth, ah(async (req, res) => {
+  const files = storedOf(await store.getProject(req.params.pid));
   const r = await store.deleteProject(req.params.pid);
   if (failure(res, r)) return;
+  await uploads.removeAll(files);
   res.json({ ok: true });
 }));
 
@@ -201,6 +210,53 @@ function listRoutes(kind, make, patch) {
     res.json(publicProject(r.project));
   }));
 }
+// Borrar una tarea borra también sus archivos del disco
+router.delete('/api/projects/:pid/tasks/:iid', auth, ah(async (req, res) => {
+  const files = storedOf(await store.getProject(req.params.pid), req.params.iid);
+  const r = await store.deleteChild(req.params.pid, 'tasks', req.params.iid);
+  if (failure(res, r)) return;
+  await uploads.removeAll(files);
+  res.json(publicProject(r.project));
+}));
+
+// ---------- Archivos adjuntos de tareas (cuerpo crudo: el nombre va en ?name=) ----------
+const rawBody = express.raw({ type: () => true, limit: uploads.LIMITS.fileBytes });
+router.post('/api/projects/:pid/tasks/:tid/files', auth, rawBody, ah(async (req, res) => {
+  const meta = uploads.cleanName(req.query.name);
+  if (!meta) return res.status(400).json({ error: 'Tipo de archivo no permitido' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'El archivo está vacío' });
+  if (!uploads.contentOk(meta.ext, buf)) return res.status(400).json({ error: 'El contenido no coincide con el tipo de archivo' });
+  const file = { id: id(), name: meta.name, stored: await uploads.save(buf), size: buf.length, createdAt: new Date().toISOString() };
+  let r;
+  try { r = await store.addFile(req.params.pid, req.params.tid, file, uploads.LIMITS); }
+  catch (e) { await uploads.remove(file.stored); throw e; }
+  if (r.code !== 'ok') await uploads.remove(file.stored);
+  if (r.code === 'limit') r.code = 'filelimit';
+  if (failure(res, r, 'Tarea no encontrada')) return;
+  res.status(201).json(publicProject(r.project));
+}));
+router.get('/api/projects/:pid/tasks/:tid/files/:fid', auth, ah(async (req, res) => {
+  const f = await store.getFile(req.params.pid, req.params.tid, req.params.fid);
+  if (!f) return res.status(404).json({ error: 'Archivo no encontrado' });
+  const s = uploads.stream(f.stored);
+  s.on('error', (e) => { if (!res.headersSent) res.status(404).json({ error: 'Archivo no encontrado' }); else res.destroy(); });
+  s.on('open', () => {
+    const ascii = f.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\%]/g, '_');
+    res.set({
+      'Content-Type': 'application/octet-stream', 'Content-Length': String(f.size), 'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+    });
+    s.pipe(res);
+  });
+}));
+router.delete('/api/projects/:pid/tasks/:tid/files/:fid', auth, ah(async (req, res) => {
+  const r = await store.deleteFile(req.params.pid, req.params.tid, req.params.fid);
+  if (failure(res, r, 'Archivo no encontrado')) return;
+  await uploads.remove(r.stored);
+  res.json(publicProject(r.project));
+}));
+
 // El estado de la tarea es todo | doing | done; `done` se mantiene como derivado por compatibilidad con datos antiguos
 const setTaskState = (t, st) => { t.status = st; t.done = st === 'done'; };
 listRoutes('tasks',
@@ -274,7 +330,11 @@ router.use(express.static(PUB, { index: false }));
 
 app.use(BASE || '/', router);
 if (BASE) app.get('/', (req, res) => res.redirect(BASE + '/'));
-app.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Error interno' }); });
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'El archivo supera el máximo de ' + (uploads.LIMITS.fileBytes / 1048576) + ' MB' });
+  console.error(err);
+  res.status(500).json({ error: 'Error interno' });
+});
 
 const port = process.env.PORT || 3000;
 (async () => {
