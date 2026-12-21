@@ -1,0 +1,59 @@
+erDiagram
+  users {
+    CHAR16 id PK
+    VARCHAR100 username UK
+    VARCHAR100 password_hash
+    DATETIME created_at
+  }
+  projects {
+    CHAR16 id PK
+    VARCHAR120 name
+    TEXT description
+    ENUM status "idea, desarrollo, pausado, produccion, terminado"
+    TINYINT progress
+    VARCHAR500 repo_url
+    VARCHAR500 prod_url
+    VARCHAR500 staging_url
+    MEDIUMTEXT notes
+    DATETIME created_at
+    DATETIME updated_at
+  }
+  tasks {
+    CHAR16 id PK
+    CHAR16 project_id FK
+    VARCHAR300 text
+    ENUM status "todo, doing, done"
+    INT position
+  }
+  branches {
+    CHAR16 id PK
+    CHAR16 project_id FK
+    VARCHAR200 name "utf8mb4_bin, UK con project_id"
+    VARCHAR30 status
+    VARCHAR500 note
+    INT position
+  }
+  credentials {
+    CHAR16 id PK
+    CHAR16 project_id FK
+    VARCHAR20 type
+    VARCHAR120 label
+    VARCHAR300 host
+    VARCHAR8 port
+    VARCHAR200 username
+    TEXT secret "cifrado AES-256-GCM"
+    VARCHAR1000 notes
+    INT position
+  }
+  project_files {
+    CHAR16 id PK
+    CHAR16 project_id FK
+    VARCHAR255 name
+    CHAR32 disk_key UK "nombre aleatorio en disco"
+    INT size
+    DATETIME created_at
+  }
+  projects ||--o{ tasks : "tiene"
+  projects ||--o{ branches : "tiene"
+  projects ||--o{ credentials : "guarda"
+  projects ||--o{ project_files : "adjunta"

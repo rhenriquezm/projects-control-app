@@ -1,0 +1,11 @@
+flowchart LR
+  U[Navegador<br/>SPA sin build] -->|HTTPS · cookie sid · X-Requested-With| A[app.js<br/>Express 4]
+  A --> S{lib/store.js<br/>según STORAGE}
+  S -->|json| J[lib/store-json.js<br/>data/db.json]
+  S -->|mysql| M[lib/store-mysql.js<br/>pool mysql2]
+  M --> D[(MySQL 8)]
+  A --> C[lib/crypto.js<br/>AES-256-GCM]
+  A --> G[lib/github.js<br/>API de GitHub]
+  A --> F[lib/uploads.js<br/>archivos en disco]
+  F --> UP[(data/uploads<br/>o UPLOAD_DIR)]
+  DB[lib/db.js<br/>migraciones] --> D

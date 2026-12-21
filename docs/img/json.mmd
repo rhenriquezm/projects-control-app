@@ -1,0 +1,7 @@
+flowchart TB
+  R[db.json] --> U[users: id, username, hash]
+  R --> P[projects]
+  P --> T[tasks: id, text, status, done]
+  P --> B[branches: id, name, status, note]
+  P --> C[credentials: id, type, label, host, port, username, secret, notes]
+  P --> F[files: id, name, stored, size, createdAt]

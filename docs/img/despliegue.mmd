@@ -1,0 +1,6 @@
+flowchart LR
+  P[git push a main] --> CI[GitHub Actions: ci.yml<br/>npm ci · npm audit · npm test con mysql:8]
+  CI -->|verde| D[deploy.yml<br/>FTP/FTPS]
+  D --> H[cPanel + Passenger<br/>saldev.cl/proyectos]
+  D --> RS[tmp/restart.txt<br/>reinicia Passenger]
+  H --> MY[(MySQL del hosting)]

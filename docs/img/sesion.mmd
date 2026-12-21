@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant B as Navegador
+  participant A as app.js
+  participant S as store
+  B->>A: POST /api/login (usuario, clave)
+  A->>S: findUserByName
+  A->>A: bcrypt.compare (hash falso si no existe) + rate limit por IP
+  A-->>B: Set-Cookie sid (firmada, httpOnly, SameSite=Strict)
+  B->>A: PUT /api/projects/:pid (X-Requested-With)
+  A->>A: CSRF → auth (firma + huella de contraseña + expiración)
+  A->>S: updateProject / addChild / ...
+  S-->>A: { code, project }
+  A-->>B: JSON (credenciales sin secreto)

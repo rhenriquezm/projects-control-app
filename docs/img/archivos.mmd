@@ -1,0 +1,6 @@
+flowchart LR
+  S[Subida: cuerpo crudo + ?name=] --> V{Valida}
+  V -->|extensión en lista blanca<br/>firma del contenido<br/>≤ 10 MB| W[Escribe temporal y rename<br/>nombre aleatorio]
+  W --> R[Registra metadatos<br/>cuota: 50 por proyecto, 200 MB total]
+  R -->|falla| X[Borra el archivo]
+  D[Descarga] --> Q[auth + pertenece al proyecto] --> H[attachment · nosniff · octet-stream]
