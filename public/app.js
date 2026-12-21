@@ -5,6 +5,14 @@
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
+  // Escapa el texto y convierte las URL http(s) en enlaces (el resto nunca se interpreta como HTML)
+  function linkify(text) {
+    return String(text == null ? '' : text).split(/(https?:\/\/[^\s<>"']+)/gi).map((part, i) => {
+      if (i % 2 === 0) return esc(part);
+      const m = part.match(/^(.*?)([.,;:!?)\]]*)$/), url = m[1];
+      return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(m[2])}`;
+    }).join('');
+  }
   const LABEL = { todo: 'Por hacer', doing: 'En curso', done: 'Hecho', idea: 'Idea', desarrollo: 'En desarrollo', pausado: 'Pausado', produccion: 'En producción', terminado: 'Terminado',
     servidor: 'Servidor', ssh: 'SSH', ftp: 'FTP', panel: 'Panel', base_datos: 'Base de datos', usuario: 'Usuario', api: 'API', otro: 'Otro' };
   const BR_CLS = { 'activa': 'br-activa', 'en revisión': 'br-revision', 'mergeada': 'br-mergeada', 'abandonada': 'br-abandonada', 'eliminada': 'br-eliminada' };
@@ -46,7 +54,6 @@
     pie: '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     chev: '<path d="m6 9 6 6 6-6"/>',
-    clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   };
   const ico = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
@@ -328,9 +335,9 @@
 
   // ---------- Detalle ----------
   function taskRow(t) {
-    const st = tstate(t), tx = esc(t.text), i = esc(t.id), nf = (t.files || []).length;
+    const st = tstate(t), tx = esc(t.text), i = esc(t.id);
     return `<div class="task ${st}"><select class="tstate" data-a="ts" data-i="${i}" aria-label="Estado de la tarea: ${tx}">${['todo', 'doing', 'done'].map((o) => `<option value="${o}" ${o === st ? 'selected' : ''}>${LABEL[o]}</option>`).join('')}</select>
-      <span>${tx}</span><button type="button" class="sm files${nf ? ' has' : ''}" data-a="tf" data-i="${i}" aria-label="Archivos de la tarea: ${tx} (${nf})" title="Archivos adjuntos">${ico('clip')}${nf ? `<b>${nf}</b>` : ''}</button><button type="button" class="sm" data-a="et" data-i="${i}" aria-label="Editar tarea: ${tx}" title="Editar tarea">${ico('edit')}</button><button type="button" class="sm danger" data-a="dt" data-i="${i}" aria-label="Quitar tarea: ${tx}" title="Quitar tarea">${ico('x')}</button></div>`;
+      <span>${tx}</span><button type="button" class="sm" data-a="et" data-i="${i}" aria-label="Editar tarea: ${tx}" title="Editar tarea">${ico('edit')}</button><button type="button" class="sm danger" data-a="dt" data-i="${i}" aria-label="Quitar tarea: ${tx}" title="Quitar tarea">${ico('x')}</button></div>`;
   }
   function tasksHtml(p) {
     const ts = p.tasks || [];
@@ -360,6 +367,11 @@
       <div class="bar big" role="progressbar" aria-label="Avance del proyecto" aria-valuenow="${pr}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pr}%"></i></div>
       ${tasksHtml(p)}</div>
 
+    <div class="card"><h3><span class="row ttl">${ico('note')}Documentos</span><span class="row"><input type="file" hidden id="pf-input" aria-label="Elegir archivo para subir"><button type="button" class="sm" data-a="pfup">${ico('plus')}Subir archivo</button></span></h3>
+      ${(p.files || []).length ? (p.files || []).map((f) => `<div class="fitem"><span class="fn">${ico('note')}<a href="api/projects/${esc(p.id)}/files/${esc(f.id)}" download>${esc(f.name)}</a></span>
+        <span class="mute fs">${fmtSize(f.size)} · ${ago(f.createdAt)}</span><button type="button" class="sm danger" data-a="pfdel" data-i="${esc(f.id)}" aria-label="Quitar archivo: ${esc(f.name)}" title="Quitar archivo">${ico('trash')}</button></div>`).join('')
+        : `<div class="empty">Sin documentos. Sube archivos de documentación del proyecto (máx. 10 MB cada uno; PDF, texto, Office, imágenes, ZIP).</div>`}</div>
+
     <div class="card"><h3><span class="row ttl">${ico('branch')}Ramas de GitHub</span><span class="row"><button type="button" class="sm" data-a="sync">${ico('refresh')}Sincronizar</button><button type="button" class="sm" data-a="addbr">${ico('plus')}Rama</button></span></h3>
       ${(p.branches || []).map((b) => `<div class="rowitem">
         <div class="ri-main"><b class="mono">${esc(b.name)}</b><div class="mute">${esc(b.note)}</div></div>
@@ -371,10 +383,10 @@
       ${(p.credentials || []).map((c) => {
         const shown = state.revealed[c.id], i = esc(c.id), lb = esc(c.label);
         return `<div class="cred"><span class="typeic" title="${esc(LABEL[c.type] || c.type)}">${ico(CRED_ICON[c.type] || 'key')}</span>
-        <div class="cr-main"><b>${lb}</b><div class="mono">${esc(c.host)}${c.port ? ':' + esc(c.port) : ''}</div>
-          <div class="mono mute">${c.username ? 'usuario: ' + esc(c.username) : ''}</div>
+        <div class="cr-main"><b>${lb}</b><div class="mono">${linkify(c.host)}${c.port ? ':' + esc(c.port) : ''}</div>
+          <div class="mono mute">${c.username ? 'usuario: ' + linkify(c.username) : ''}</div>
           ${c.hasPassword ? `<div class="mono">clave: ${shown !== undefined ? esc(shown) : '••••••••'}</div>` : ''}
-          ${c.notes ? `<div class="mute">${esc(c.notes)}</div>` : ''}</div>
+          ${c.notes ? `<div class="mute">${linkify(c.notes)}</div>` : ''}</div>
         <span class="row acts">${c.hasPassword ? `<button type="button" class="sm" data-a="rv" data-i="${i}" aria-label="${shown !== undefined ? 'Ocultar' : 'Ver'} contraseña de ${lb}" title="${shown !== undefined ? 'Ocultar' : 'Ver'} contraseña">${shown !== undefined ? ico('eyeOff') : ico('eye')}<span class="lbl">${shown !== undefined ? 'Ocultar' : 'Ver'}</span></button><button type="button" class="sm" data-a="cp" data-i="${i}" aria-label="Copiar contraseña de ${lb}" title="Copiar contraseña">${ico('copy')}<span class="lbl">Copiar</span></button>` : ''}
           <button type="button" class="sm" data-a="ec" data-i="${i}" aria-label="Editar acceso ${lb}" title="Editar acceso">${ico('edit')}<span class="lbl">Editar</span></button><button type="button" class="sm danger" data-a="dc" data-i="${i}" aria-label="Quitar acceso ${lb}" title="Quitar acceso">${ico('x')}</button></span></div>`;
       }).join('') || '<div class="empty">Sin accesos guardados.</div>'}</div>
@@ -456,50 +468,6 @@
 
   // ---------- Acciones (delegación de eventos) ----------
   const proj = () => current();
-  // Archivos adjuntos de una tarea: lista, descarga, subida y borrado
-  function filesDialog(tid) {
-    const n = ++uid, pid = proj().id;
-    const task = () => { const t = proj().tasks.find((x) => x.id === tid); return t || { text: '', files: [] }; };
-    const bg = document.createElement('div'); bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fd${n}-t">
-      <h3 id="fd${n}-t" class="mtitle"></h3><div class="help">Documentación de la tarea. Máximo 10 MB por archivo y 20 por tarea (PDF, texto, Office, imágenes, ZIP).</div>
-      <div class="flist" id="fd${n}-l"></div>
-      <div class="err" role="alert" hidden></div>
-      <input type="file" hidden id="fd${n}-f">
-      <div class="row actions"><button type="button" data-c="0">Cerrar</button><button type="button" class="primary" data-c="up">${ico('plus')}Subir archivo</button></div></div>`;
-    const list = bg.querySelector('.flist'), err = bg.querySelector('.err'), input = bg.querySelector('input[type=file]'), upBtn = bg.querySelector('[data-c="up"]');
-    const paint = () => {
-      const t = task();
-      bg.querySelector('.mtitle').textContent = 'Archivos — ' + t.text;
-      list.innerHTML = (t.files || []).length ? t.files.map((f) => `<div class="fitem"><span class="fn">${ico('note')}<a href="api/projects/${esc(pid)}/tasks/${esc(tid)}/files/${esc(f.id)}" download>${esc(f.name)}</a></span>
-        <span class="mute fs">${fmtSize(f.size)}</span><button type="button" class="sm danger" data-d="${esc(f.id)}" aria-label="Quitar archivo: ${esc(f.name)}" title="Quitar archivo">${ico('trash')}</button></div>`).join('')
-        : '<div class="empty">Sin archivos adjuntos.</div>';
-    };
-    const showErr = (m) => { err.textContent = m || ''; err.hidden = !m; };
-    const l = openLayer(bg, () => closeLayer(l));
-    bg.querySelector('[data-c="0"]').onclick = () => closeLayer(l);
-    backdrop(bg, () => closeLayer(l));
-    upBtn.onclick = () => input.click();
-    input.onchange = async () => {
-      const f = input.files[0]; input.value = '';
-      if (!f) return;
-      showErr('');
-      if (f.size > MAX_UPLOAD) return showErr('El archivo supera el máximo de 10 MB.');
-      await withBusy(upBtn, 'Subiendo…', async () => {
-        try { await upload(`projects/${pid}/tasks/${tid}/files`, f); await refresh(); paint(); } catch (e) { if (e.status !== 401) showErr(e.message); }
-      });
-    };
-    list.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-d]'); if (!b) return;
-      const f = task().files.find((x) => x.id === b.dataset.d); if (!f) return;
-      if (!(await confirmDialog({ title: `¿Quitar «${f.name}»?`, message: 'El archivo se borrará del servidor. No se puede deshacer.', confirmText: 'Quitar archivo' }))) return;
-      showErr('');
-      await withBusy(b, null, async () => {
-        try { await api('DELETE', `projects/${pid}/tasks/${tid}/files/${f.id}`); await refresh(); paint(); } catch (er) { if (er.status !== 401) showErr(er.message); }
-      });
-    });
-    paint(); upBtn.focus();
-  }
   const tOp = async (method, url, body) => { await api(method, `projects/${proj().id}/${url}`, body); await refresh(); };
   const undoToast = (msg, fn) => toast(msg, { ms: 6000, action: { label: 'Deshacer', fn } });
   const actions = {
@@ -547,7 +515,13 @@
         undoToast('Tarea quitada', async () => { await api('POST', `projects/${p.id}/tasks`, { text: t.text, status: tstate(t) }); await refresh(); toast('Tarea restaurada (al final de su grupo)'); });
       });
     },
-    tf(el) { filesDialog(el.dataset.i); },
+    // Documentos del proyecto
+    pfup(el) { const inp = document.getElementById('pf-input'); if (inp) inp.click(); },
+    async pfdel(el) {
+      const p = proj(), f = (p.files || []).find((x) => x.id === el.dataset.i); if (!f) return;
+      if (!(await confirmDialog({ title: `¿Quitar «${f.name}»?`, message: 'El archivo se borrará del servidor. No se puede deshacer.', confirmText: 'Quitar archivo' }))) return;
+      await withBusy(el, null, async () => { try { await tOp('DELETE', 'files/' + f.id); toast('Archivo quitado'); } catch (e) { fail(e); } });
+    },
     toggleDone() { state.doneCollapsed = !state.doneCollapsed; render(); },
     // Ramas
     addbr() { modal('Nueva rama', BR, { status: 'activa' }, (v) => tOp('POST', 'branches', v)); },
@@ -611,8 +585,18 @@
     const el = e.target.closest('[data-a]');
     if (el && actions[el.dataset.a] && el.tagName !== 'SELECT') { state.fk = focusKey(el); actions[el.dataset.a](el); }
   });
-  document.addEventListener('change', (e) => {
+  document.addEventListener('change', async (e) => {
     const el = e.target;
+    if (el.id === 'pf-input') {
+      const f = el.files[0]; el.value = '';
+      if (!f) return;
+      if (f.size > MAX_UPLOAD) return toast('El archivo supera el máximo de 10 MB.', { type: 'error' });
+      const btn = document.querySelector('[data-a="pfup"]');
+      await withBusy(btn, 'Subiendo…', async () => {
+        try { await upload(`projects/${proj().id}/files`, f); await refresh(); toast('Archivo subido'); } catch (er) { if (er.status !== 401) fail(er); }
+      });
+      return;
+    }
     if (!el.matches || !el.matches('[data-a="ts"]')) return;
     state.fk = focusKey(el);
     document.querySelectorAll('[data-a="ts"]').forEach((x) => (x.disabled = true)); // evita clics a mitad de guardado

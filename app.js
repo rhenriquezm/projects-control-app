@@ -135,12 +135,12 @@ function publicCred(c) {
   return { ...rest, hasPassword: !!secret };
 }
 // Los adjuntos nunca exponen su clave en disco (`stored`)
-const publicTask = (t) => ({ ...t, files: (t.files || []).map(({ id, name, size, createdAt }) => ({ id, name, size, createdAt })) });
 function publicProject(p) {
-  return { ...p, tasks: (p.tasks || []).map(publicTask), credentials: (p.credentials || []).map(publicCred) };
+  return { ...p, credentials: (p.credentials || []).map(publicCred),
+    files: (p.files || []).map(({ id, name, size, createdAt }) => ({ id, name, size, createdAt })) };
 }
-// Claves en disco de los adjuntos de un proyecto (o de una de sus tareas), para borrarlos tras eliminar los datos
-const storedOf = (p, tid) => (p ? p.tasks : []).filter((t) => !tid || t.id === tid).flatMap((t) => (t.files || []).map((f) => f.stored));
+// Claves en disco de los adjuntos de un proyecto, para borrarlos tras eliminar los datos
+const storedOf = (p) => (p ? p.files || [] : []).map((f) => f.stored);
 function applyProjectFields(p, b) {
   if ('name' in b) p.name = str(b.name, 120).trim();
   if ('description' in b) p.description = str(b.description);
@@ -153,7 +153,7 @@ function failure(res, r, itemMsg = 'No encontrado') {
   if (r.code === 'noproject') return res.status(404).json({ error: 'Proyecto no encontrado' });
   if (r.code === 'noitem') return res.status(404).json({ error: itemMsg });
   if (r.code === 'limit') return res.status(400).json({ error: 'Límite de ' + MAX_ITEMS + ' elementos' });
-  if (r.code === 'filelimit') return res.status(409).json({ error: 'La tarea ya tiene el máximo de ' + uploads.LIMITS.perTask + ' archivos' });
+  if (r.code === 'filelimit') return res.status(409).json({ error: 'El proyecto ya tiene el máximo de ' + uploads.LIMITS.perProject + ' archivos' });
   if (r.code === 'quota') return res.status(409).json({ error: 'Se alcanzó el espacio total disponible para archivos' });
   return null;
 }
@@ -164,7 +164,7 @@ router.get('/api/projects', auth, ah(async (req, res) => res.json((await store.l
 
 router.post('/api/projects', auth, ah(async (req, res) => {
   const p = { id: id(), name: '', description: '', status: 'idea', progress: 0, repoUrl: '', prodUrl: '', stagingUrl: '', notes: '',
-    tasks: [], branches: [], credentials: [], createdAt: new Date().toISOString() };
+    tasks: [], branches: [], credentials: [], files: [], createdAt: new Date().toISOString() };
   applyProjectFields(p, req.body || {});
   if (!p.name) return res.status(400).json({ error: 'El nombre es obligatorio' });
   p.updatedAt = p.createdAt;
@@ -210,18 +210,9 @@ function listRoutes(kind, make, patch) {
     res.json(publicProject(r.project));
   }));
 }
-// Borrar una tarea borra también sus archivos del disco
-router.delete('/api/projects/:pid/tasks/:iid', auth, ah(async (req, res) => {
-  const files = storedOf(await store.getProject(req.params.pid), req.params.iid);
-  const r = await store.deleteChild(req.params.pid, 'tasks', req.params.iid);
-  if (failure(res, r)) return;
-  await uploads.removeAll(files);
-  res.json(publicProject(r.project));
-}));
-
-// ---------- Archivos adjuntos de tareas (cuerpo crudo: el nombre va en ?name=) ----------
+// ---------- Archivos adjuntos del proyecto (cuerpo crudo: el nombre va en ?name=) ----------
 const rawBody = express.raw({ type: () => true, limit: uploads.LIMITS.fileBytes });
-router.post('/api/projects/:pid/tasks/:tid/files', auth, rawBody, ah(async (req, res) => {
+router.post('/api/projects/:pid/files', auth, rawBody, ah(async (req, res) => {
   const meta = uploads.cleanName(req.query.name);
   if (!meta) return res.status(400).json({ error: 'Tipo de archivo no permitido' });
   const buf = req.body;
@@ -229,18 +220,18 @@ router.post('/api/projects/:pid/tasks/:tid/files', auth, rawBody, ah(async (req,
   if (!uploads.contentOk(meta.ext, buf)) return res.status(400).json({ error: 'El contenido no coincide con el tipo de archivo' });
   const file = { id: id(), name: meta.name, stored: await uploads.save(buf), size: buf.length, createdAt: new Date().toISOString() };
   let r;
-  try { r = await store.addFile(req.params.pid, req.params.tid, file, uploads.LIMITS); }
+  try { r = await store.addFile(req.params.pid, file, uploads.LIMITS); }
   catch (e) { await uploads.remove(file.stored); throw e; }
   if (r.code !== 'ok') await uploads.remove(file.stored);
   if (r.code === 'limit') r.code = 'filelimit';
-  if (failure(res, r, 'Tarea no encontrada')) return;
+  if (failure(res, r)) return;
   res.status(201).json(publicProject(r.project));
 }));
-router.get('/api/projects/:pid/tasks/:tid/files/:fid', auth, ah(async (req, res) => {
-  const f = await store.getFile(req.params.pid, req.params.tid, req.params.fid);
+router.get('/api/projects/:pid/files/:fid', auth, ah(async (req, res) => {
+  const f = await store.getFile(req.params.pid, req.params.fid);
   if (!f) return res.status(404).json({ error: 'Archivo no encontrado' });
   const s = uploads.stream(f.stored);
-  s.on('error', (e) => { if (!res.headersSent) res.status(404).json({ error: 'Archivo no encontrado' }); else res.destroy(); });
+  s.on('error', () => { if (!res.headersSent) res.status(404).json({ error: 'Archivo no encontrado' }); else res.destroy(); });
   s.on('open', () => {
     const ascii = f.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\%]/g, '_');
     res.set({
@@ -250,8 +241,8 @@ router.get('/api/projects/:pid/tasks/:tid/files/:fid', auth, ah(async (req, res)
     s.pipe(res);
   });
 }));
-router.delete('/api/projects/:pid/tasks/:tid/files/:fid', auth, ah(async (req, res) => {
-  const r = await store.deleteFile(req.params.pid, req.params.tid, req.params.fid);
+router.delete('/api/projects/:pid/files/:fid', auth, ah(async (req, res) => {
+  const r = await store.deleteFile(req.params.pid, req.params.fid);
   if (failure(res, r, 'Archivo no encontrado')) return;
   await uploads.remove(r.stored);
   res.json(publicProject(r.project));
