@@ -20,6 +20,7 @@
 }
 * { box-sizing:border-box; }
 html,body { height:100%; }
+html { scrollbar-gutter:stable; overflow-y:scroll; }
 body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(700px 420px at 88% -8%,#7c5cff26,transparent 70%),radial-gradient(560px 380px at -4% 108%,#22d3ee18,transparent 70%); }
 body { margin:0; font:14px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
 button,input,select,textarea { font:inherit; color:inherit; }
@@ -54,6 +55,7 @@ h1,h2,h3 { margin:0; }
 /* Login */
 .login { max-width:360px; margin:14vh auto 0; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:32px; box-shadow:var(--shadow); }
 .login .brand { padding:0 0 22px; font-size:22px; gap:14px; } .login .logo { width:48px; height:48px; }
+.login .err { min-height:44px; margin-bottom:4px; }
 .login h1 { font-size:21px; margin-bottom:4px; }
 .err { color:var(--bad); margin-top:10px; min-height:20px; overflow-wrap:anywhere; }
 .pw { position:relative; } .pw input { padding-right:46px; } .pw button { position:absolute; right:4px; top:50%; transform:translateY(-50%); background:transparent; border-color:transparent; color:var(--mute); }
