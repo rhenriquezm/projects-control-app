@@ -367,7 +367,7 @@
       <div class="bar big" role="progressbar" aria-label="Avance del proyecto" aria-valuenow="${pr}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pr}%"></i></div>
       ${tasksHtml(p)}</div>
 
-    <div class="card"><h3><span class="row ttl">${ico('note')}Documentos</span><span class="row"><input type="file" hidden id="pf-input" aria-label="Elegir archivo para subir"><button type="button" class="sm" data-a="pfup">${ico('plus')}Subir archivo</button></span></h3>
+    <div class="card"><h3><span class="row ttl">${ico('note')}Documentos</span><span class="row"><input type="file" multiple hidden id="pf-input" aria-label="Elegir archivos para subir"><button type="button" class="sm" data-a="pfup">${ico('plus')}Subir archivos</button></span></h3>
       ${(p.files || []).length ? (p.files || []).map((f) => `<div class="fitem"><span class="fn">${ico('note')}<a href="api/projects/${esc(p.id)}/files/${esc(f.id)}" download>${esc(f.name)}</a></span>
         <span class="mute fs">${fmtSize(f.size)} · ${ago(f.createdAt)}</span><button type="button" class="sm danger" data-a="pfdel" data-i="${esc(f.id)}" aria-label="Quitar archivo: ${esc(f.name)}" title="Quitar archivo">${ico('trash')}</button></div>`).join('')
         : `<div class="empty">Sin documentos. Sube archivos de documentación del proyecto (máx. 10 MB cada uno; PDF, texto, Office, imágenes, ZIP).</div>`}</div>
@@ -588,12 +588,20 @@
   document.addEventListener('change', async (e) => {
     const el = e.target;
     if (el.id === 'pf-input') {
-      const f = el.files[0]; el.value = '';
-      if (!f) return;
-      if (f.size > MAX_UPLOAD) return toast('El archivo supera el máximo de 10 MB.', { type: 'error' });
+      const files = [...el.files]; el.value = '';
+      if (!files.length) return;
       const btn = document.querySelector('[data-a="pfup"]');
       await withBusy(btn, 'Subiendo…', async () => {
-        try { await upload(`projects/${proj().id}/files`, f); await refresh(); toast('Archivo subido'); } catch (er) { if (er.status !== 401) fail(er); }
+        // Se suben de uno en uno; los que fallan se informan sin cortar los demás
+        let ok = 0; const bad = [];
+        for (const f of files) {
+          if (f.size > MAX_UPLOAD) { bad.push(`${f.name}: supera 10 MB`); continue; }
+          try { await upload(`projects/${proj().id}/files`, f); ok++; }
+          catch (er) { if (er.status === 401) return; bad.push(`${f.name}: ${er.message}`); }
+        }
+        if (ok) await refresh().catch(() => {});
+        if (ok) toast(ok === 1 ? 'Archivo subido' : ok + ' archivos subidos');
+        if (bad.length) toast(bad.length === 1 ? bad[0] : bad.length + ' archivos no se subieron: ' + bad.join(' · '), { type: 'error', ms: 9000 });
       });
       return;
     }
