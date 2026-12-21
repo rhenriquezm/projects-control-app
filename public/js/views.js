@@ -172,7 +172,7 @@ export function attention() {
 
 // Avisos calculados por el servidor (respaldo atrasado, accesos sin rotar…)
 export function alertsCard() {
-  const list = state.alerts || [];
+  const list = (state.alerts || []).filter((a) => a.kind !== 'backup'); // el respaldo está oculto por ahora
   if (!list.length) return '';
   const item = (a) => {
     const inner = `<span class="ic" aria-hidden="true">${ico('alert')}</span><div><b>${esc(a.text)}</b></div>`;
@@ -195,8 +195,7 @@ export function dashboard() {
   const alerts = attention();
   const recent = [...ps].sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)).slice(0, 5);
 
-  return `<div class="pagehead"><div><h1>Resumen</h1><div class="sub mute">${ps.length} proyecto${ps.length === 1 ? '' : 's'} · ${creds} acceso${creds === 1 ? '' : 's'} guardado${creds === 1 ? '' : 's'}</div></div>
-    <div class="row heads"><button type="button" data-a="backup">${ico('download')}Exportar respaldo</button></div></div>
+  return `<div class="pagehead"><div><h1>Resumen</h1><div class="sub mute">${ps.length} proyecto${ps.length === 1 ? '' : 's'} · ${creds} acceso${creds === 1 ? '' : 's'} guardado${creds === 1 ? '' : 's'}</div></div></div>
   ${alertsCard()}
   <div class="tiles">
     ${tile(ico('trend') + 'Avance promedio', `${avg}<small>%</small>`, `<div class="bar" aria-hidden="true"><i style="width:${avg}%"></i></div>`)}

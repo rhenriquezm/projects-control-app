@@ -16,7 +16,7 @@ function items() {
   list.push(act('Nuevo proyecto', 'newp'));
   if (p) list.push(act('Nueva tarea', 'addtask', p.name), act('Nuevo acceso', 'addc', p.name), act('Nuevo vencimiento', 'addrem', p.name), act('Subir archivos', 'pfup', p.name),
     act('Sincronizar ramas de GitHub', 'sync', p.name), act('Editar proyecto', 'editp', p.name));
-  list.push(act('Exportar respaldo', 'backup'), act('Cambiar contraseña', 'chpw'), act('Cerrar sesión', 'logout'));
+  list.push(act('Cambiar contraseña', 'chpw'), act('Cerrar sesión', 'logout'));
   return list;
 }
 
