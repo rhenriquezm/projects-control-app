@@ -37,6 +37,7 @@ export function renderMfa(ticket) {
     <div class="err" id="err" role="alert"></div><button type="submit" class="primary full" id="msub">Verificar</button>
     <button type="button" class="ghost full" id="mback">Volver</button></form>`;
   document.getElementById('mback').onclick = () => renderLogin();
+  document.getElementById('mc').focus(); // el atributo autofocus no actúa en contenido insertado con innerHTML
   document.getElementById('mf').onsubmit = async (e) => {
     e.preventDefault();
     const err = document.getElementById('err'); err.textContent = '';
