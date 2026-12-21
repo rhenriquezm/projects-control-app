@@ -21,6 +21,7 @@
 * { box-sizing:border-box; }
 html,body { height:100%; }
 html { scrollbar-gutter:stable; }
+#app { display:flow-root; } /* el margen superior del login/carga no se escapa al body ni crea scroll */
 body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(700px 420px at 88% -8%,#7c5cff26,transparent 70%),radial-gradient(560px 380px at -4% 108%,#22d3ee18,transparent 70%); }
 body { margin:0; font:14px/1.55 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
 button,input,select,textarea { font:inherit; color:inherit; }
