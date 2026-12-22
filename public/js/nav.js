@@ -5,9 +5,10 @@ import { render } from './views.js';
 
 // ---------- Navegación por hash (#p/ID) ----------
 export const hashId = () => { const m = /^#p\/(.+)$/.exec(location.hash); return m ? m[1] : null; };
-export const idFromHref = (h) => { if (/#hoy$/.test(h || '')) return 'hoy'; const m = /#p\/(.+)$/.exec(h || ''); return m ? m[1] : null; };
+export const idFromHref = (h) => { if (/#hoy$/.test(h || '')) return 'hoy'; if (/#perfil$/.test(h || '')) return 'perfil'; const m = /#p\/(.+)$/.exec(h || ''); return m ? m[1] : null; };
 export function applyHash() {
   state.today = location.hash === '#hoy';
+  state.account = location.hash === '#perfil';
   const id = hashId();
   const ok = id && state.projects.some((p) => p.id === id);
   if (state.sel !== (ok ? id : null)) state.tq = ''; // el filtro de tareas es por proyecto
@@ -20,8 +21,9 @@ export function toMain() {
   if (narrow() && state.sel && m) m.scrollIntoView(); else window.scrollTo(0, 0);
 }
 export function navigate(id) {
-  if ((id === 'hoy' ? location.hash === '#hoy' : !state.today && (hashId() || null) === (id || null))) { state.menu = false; render(); toMain(); } // mismo destino: no hay hashchange
-  else location.hash = id === 'hoy' ? '#hoy' : id ? '#p/' + id : '';
+  const sp = id === 'hoy' ? '#hoy' : id === 'perfil' ? '#perfil' : null; // vistas especiales (no son proyectos)
+  if (sp ? location.hash === sp : !state.today && !state.account && (hashId() || null) === (id || null)) { state.menu = false; render(); toMain(); } // mismo destino: no hay hashchange
+  else location.hash = sp || (id ? '#p/' + id : '');
 }
 window.addEventListener('hashchange', () => {
   if (!state.user || !state.loaded) return;
@@ -40,7 +42,7 @@ export async function refresh() {
 export async function boot() {
   $app.innerHTML = '<div class="boot" role="status">Cargando…</div>';
   try {
-    const me = await api('GET', 'me'); state.user = me.username; state.totp = !!me.totp;
+    const me = await api('GET', 'me'); state.user = me.username; state.totp = !!me.totp; state.profile = { firstName: me.firstName, lastName: me.lastName, email: me.email };
     state.meta = await api('GET', 'meta');
     await refresh();
   } catch (e) {

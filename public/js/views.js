@@ -131,6 +131,7 @@ export function plistItems() {
       <div class="bar" aria-hidden="true"><i style="width:${progressOf(x)}%"></i></div>${q && !norm(x.name).includes(q) && !meta(x).includes(q) ? `<div class="hit mute">Tarea: ${esc(taskHit(x).text)}</div>` : ''}</a>`).join('');
 }
 
+export const displayName = () => { const pr = state.profile || {}; return [pr.firstName, pr.lastName].filter(Boolean).join(' ') || state.user; };
 export function render() {
   const p = current();
   const key = focusKey(document.activeElement) || state.fk; state.fk = null;
@@ -138,17 +139,31 @@ export function render() {
     ${brand}
     <div class="plist" id="plist">
       <a class="item ${!p && !state.today ? 'active' : ''}" href="#" data-nav ${!p && !state.today ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('grid')}Resumen</span></div></a>
+      <a class="item ${state.account ? 'active' : ''}" href="#perfil" data-nav ${state.account ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('shield')}Mi perfil</span></div></a>
       <a class="item ${state.today ? 'active' : ''}" href="#hoy" data-nav ${state.today ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('clock')}Hoy</span>${dueTasks().length ? `<span class="pc">${dueTasks().length}</span>` : ''}</div></a>
       <div class="navlabel"><span>Proyectos (${state.projects.length})</span><button type="button" class="primary sm" data-a="newp">${ico('plus')}Nuevo</button></div>
       ${state.projects.length ? `<input type="search" id="q" class="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" value="${esc(state.q)}">` : ''}
       ${filtersHtml()}
       <div id="plist-items">${plistItems()}</div>
     </div>
-    <div class="sidefoot"><div class="who" title="${esc(state.user)}"><span class="avatar" aria-hidden="true">${esc([...String(state.user || '?')][0].toUpperCase())}</span><span class="wname">${esc(state.user)}</span></div><div class="footacts">
+    <div class="sidefoot"><a class="who" href="#perfil" data-nav title="Mi perfil"><span class="avatar" aria-hidden="true">${esc([...String(displayName() || '?')][0].toUpperCase())}</span><span class="wname">${esc(displayName())}</span></a><div class="footacts">
       ${p ? `<button type="button" class="sm only-m" data-a="menu" aria-expanded="${state.menu}" aria-controls="plist">${ico('folder')}Proyectos</button>` : ''}
-      <button type="button" class="sm" data-a="chpw" aria-label="Cambiar contraseña" title="Cambiar contraseña">${ico('key')}<span class="flbl">Contraseña</span></button><button type="button" class="sm" data-a="sec" aria-label="Verificación en dos pasos" title="Verificación en dos pasos">${ico('shield')}<span class="flbl">${state.totp ? '2FA activa' : '2FA'}</span></button><button type="button" class="sm" data-a="logout">${ico('logout')}Salir</button></div></div>
-  </aside><main class="main">${p ? detail(p) : state.today ? todayView() : dashboard()}</main></div>`;
+      <button type="button" class="sm" data-a="logout">${ico('logout')}Salir</button></div></div>
+  </aside><main class="main">${p ? detail(p) : state.account ? profileView() : state.today ? todayView() : dashboard()}</main></div>`;
   refocus(key);
+}
+
+// ---------- Mi perfil ----------
+export function profileView() {
+  const pr = state.profile || {};
+  const row = (k, v) => `<div class="prow"><span class="mute">${k}</span><span>${v ? esc(v) : '<span class="mute">Sin definir</span>'}</span></div>`;
+  return `<div class="pagehead"><div><h1>Mi perfil</h1><div class="sub mute">Tus datos y la seguridad de tu cuenta</div></div></div>
+  <div class="card"><h3>${ico('edit')}Datos personales</h3>
+    ${row('Usuario', state.user)}${row('Nombre', pr.firstName)}${row('Apellido', pr.lastName)}${row('Correo', pr.email)}
+    <div class="row heads"><button type="button" data-a="profile">${ico('edit')}Editar</button></div></div>
+  <div class="card"><h3>${ico('shield')}Seguridad</h3>
+    <div class="prow"><span class="mute">Contraseña</span><button type="button" class="sm" data-a="chpw">${ico('key')}Cambiar contraseña</button></div>
+    <div class="prow"><span class="mute">Verificación en dos pasos</span><button type="button" class="sm" data-a="sec">${ico('shield')}${state.totp ? 'Activa · Desactivar' : 'Activar'}</button></div></div>`;
 }
 
 // ---------- Dashboard ----------

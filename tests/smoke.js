@@ -127,6 +127,14 @@ async function scenario(mode) {
     assert.strictEqual(pj.client, 'Acme SA'); assert.deepStrictEqual(pj.tags, ['wordpress', 'chile', 'mi-tag', 'bxb'], 'etiquetas normalizadas y sin duplicados');
     assert.strictEqual((await call('PUT', `api/projects/${p.id}`, { tags: Array.from({ length: 20 }, (_, i) => 't' + i) }, cookie)).body.tags.length, 10, 'máximo 10 etiquetas');
     assert.ok((await call('GET', 'api/meta', null, cookie)).body.templates.some((t) => t.id === 'sitio-web'));
+    // --- Perfil: nombre, apellido y correo ---
+    assert.strictEqual((await call('PUT', 'api/me', { firstName: 'Ana' }, null)).status, 401, 'el perfil exige sesión');
+    assert.strictEqual((await call('PUT', 'api/me', { email: 'no-es-correo' }, cookie)).status, 400);
+    const prof = await call('PUT', 'api/me', { firstName: '  Ana  María ', lastName: 'Pérez', email: 'ANA@Ejemplo.cl' }, cookie);
+    assert.strictEqual(prof.status, 200);
+    assert.deepStrictEqual([prof.body.firstName, prof.body.lastName, prof.body.email], ['Ana María', 'Pérez', 'ana@ejemplo.cl']);
+    const me1 = (await call('GET', 'api/me', null, cookie)).body;
+    assert.deepStrictEqual([me1.firstName, me1.email, me1.username], ['Ana María', 'ana@ejemplo.cl', me1.username], 'el perfil persiste y el usuario no cambia');
     assert.strictEqual((await call('POST', 'api/projects', { name: 'X', template: 'nope' }, cookie)).status, 400);
     const tp = (await call('POST', 'api/projects', { name: 'Con plantilla', template: 'sitio-web', client: 'C' }, cookie)).body;
     assert.ok(tp.tasks.length >= 4 && tp.branches.some((b) => b.name === 'main') && tp.reminders.some((r) => r.kind === 'dominio' && /^\d{4}-\d{2}-\d{2}$/.test(r.dueDate)), 'la plantilla trae tareas, ramas y vencimientos');

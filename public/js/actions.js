@@ -54,6 +54,18 @@ export const actions = {
       toast('Contraseña actualizada');
     });
   },
+  profile() {
+    const pr = state.profile || {};
+    modal('Editar perfil', [
+      { k: 'firstName', l: 'Nombre', ac: 'given-name' },
+      { k: 'lastName', l: 'Apellido', ac: 'family-name' },
+      { k: 'email', l: 'Correo', t: 'email', ac: 'email' }], pr, async (v) => {
+      let me;
+      try { me = await api('PUT', 'me', { firstName: v.firstName, lastName: v.lastName, email: v.email }); }
+      catch (e) { if (e.status === 400) e.field = 'email'; throw e; }
+      state.profile = { firstName: me.firstName, lastName: me.lastName, email: me.email }; render(); toast('Perfil actualizado');
+    });
+  },
   // Verificación en dos pasos (TOTP)
   sec() {
     if (state.totp) {

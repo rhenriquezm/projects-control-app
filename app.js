@@ -168,7 +168,18 @@ const auth = ah(async (req, res, next) => {
   req.user = u;
   next();
 });
-router.get('/api/me', auth, (req, res) => res.json({ username: req.user.username, totp: !!req.user.totpEnabled }));
+const meOut = (u) => ({ username: u.username, firstName: u.firstName || '', lastName: u.lastName || '', email: u.email || '', totp: !!u.totpEnabled });
+router.get('/api/me', auth, (req, res) => res.json(meOut(req.user)));
+
+// Perfil: nombre, apellido y correo (opcionales). El nombre de usuario no se cambia.
+router.put('/api/me', auth, ah(async (req, res) => {
+  const b = req.body || {};
+  const clean = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+  const p = { firstName: clean(b.firstName, 100), lastName: clean(b.lastName, 100), email: clean(b.email, 254).toLowerCase() };
+  if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) return res.status(400).json({ error: 'El correo no es válido', field: 'email' });
+  await store.updateUserProfile(req.user.id, p);
+  res.json(meOut({ ...req.user, ...p }));
+}));
 
 // Cambio de contraseña: exige la actual; comparte el límite de intentos fallidos con el login
 router.post('/api/password', auth, ah(async (req, res) => {
