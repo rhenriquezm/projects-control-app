@@ -22,12 +22,12 @@ export function toMain() {
 }
 export function navigate(id) {
   const sp = id === 'hoy' ? '#hoy' : id === 'perfil' ? '#perfil' : null; // vistas especiales (no son proyectos)
-  if (sp ? location.hash === sp : !state.today && !state.account && (hashId() || null) === (id || null)) { state.menu = false; render(); toMain(); } // mismo destino: no hay hashchange
+  if (sp ? location.hash === sp : !state.today && !state.account && (hashId() || null) === (id || null)) { state.menu = false; state.acctOpen = false; render(); toMain(); } // mismo destino: no hay hashchange
   else location.hash = sp || (id ? '#p/' + id : '');
 }
 window.addEventListener('hashchange', () => {
   if (!state.user || !state.loaded) return;
-  clearReveals(); state.menu = false; applyHash(); render(); toMain();
+  clearReveals(); state.menu = false; state.acctOpen = false; applyHash(); render(); toMain();
 });
 
 

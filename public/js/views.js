@@ -88,13 +88,27 @@ export function activityHtml(p) {
   return state.act.items.map((a) => `<div class="fitem"><span class="fn">${esc(a.message)}</span><span class="mute fs">${esc(when(a.at))}</span></div>`).join('') || '<div class="empty">Sin actividad registrada.</div>';
 }
 
-// Filtros del listado lateral: estado siempre; cliente y etiqueta solo si hay alguno cargado
+// Filtros del listado lateral (panel plegable): estado siempre; cliente y etiqueta solo si hay alguno cargado
+export const filterCount = () => [state.fs, state.fc, state.ft].filter(Boolean).length;
 export function filtersHtml() {
   if (!state.projects.length) return '';
   const clients = [...new Set(state.projects.map((x) => x.client).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const tags = [...new Set(state.projects.flatMap((x) => x.tags || []))].sort();
   const sel = (id, label, cur, opts, fmt = (o) => o) => `<select id="${id}" class="filter" aria-label="${label}"><option value="">${label}</option>${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? 'selected' : ''}>${esc(fmt(o))}</option>`).join('')}</select>`;
-  return `<div class="filters">${sel('f-status', 'Todos los estados', state.fs, ORDER, (o) => LABEL[o])}${clients.length ? sel('f-client', 'Todos los clientes', state.fc, clients) : ''}${tags.length ? sel('f-tag', 'Todas las etiquetas', state.ft, tags) : ''}</div>`;
+  const n = filterCount();
+  return `<div class="filters" id="filters-panel" ${state.filtersOpen ? '' : 'hidden'}>${sel('f-status', 'Todos los estados', state.fs, ORDER, (o) => LABEL[o])}${clients.length ? sel('f-client', 'Todos los clientes', state.fc, clients) : ''}${tags.length ? sel('f-tag', 'Todas las etiquetas', state.ft, tags) : ''}<button type="button" class="linkbtn" id="f-clear" data-a="fclear" ${n ? '' : 'hidden'}>Limpiar filtros</button></div>`;
+}
+// Botón de ícono «Filtros»: marca con la cuenta de filtros activos
+export function filterBtnHtml() {
+  const n = filterCount();
+  return `<button type="button" class="sm filt-btn ${n ? 'on' : ''}" id="filt-btn" data-a="filt" aria-expanded="${!!state.filtersOpen}" aria-controls="filters-panel" aria-label="Filtros${n ? ` (${n} activos)` : ''}" title="Filtros">${ico('filter')}<span class="fcount" ${n ? '' : 'hidden'}>${n || ''}</span></button>`;
+}
+// Actualiza solo el botón y el enlace «Limpiar» (sin re-render, para no perder el foco del select)
+export function syncFilters() {
+  const b = document.getElementById('filt-btn'), c = document.getElementById('f-clear'); if (!b) return;
+  const n = filterCount();
+  b.classList.toggle('on', !!n); b.setAttribute('aria-label', 'Filtros' + (n ? ` (${n} activos)` : ''));
+  const s = b.querySelector('.fcount'); s.textContent = n || ''; s.hidden = !n; if (c) c.hidden = !n;
 }
 // Resultado de la última comprobación manual de una URL (el servidor la consulta; nunca el navegador)
 const CHK_ERR = { timeout: 'sin respuesta (tiempo agotado)', dns: 'el nombre no resuelve', refused: 'conexión rechazada', tls: 'error de certificado TLS', blocked: 'destino no permitido (red interna o puerto no admitido)', other: 'no se pudo comprobar' };
@@ -128,7 +142,7 @@ export function plistItems() {
   if (!list.length) return '<div class="empty pad" role="status">Sin resultados</div>';
   return list.map((x) => `<a class="item ${x.id === state.sel ? 'active' : ''}" href="#p/${esc(x.id)}" data-nav ${x.id === state.sel ? 'aria-current="page"' : ''}>
       <div class="l1">${dot(x.status)}<span class="nm">${esc(x.name)}</span><span class="pc">${progressOf(x)}%</span></div>
-      <div class="bar" aria-hidden="true"><i style="width:${progressOf(x)}%"></i></div>${q && !norm(x.name).includes(q) && !meta(x).includes(q) ? `<div class="hit mute">Tarea: ${esc(taskHit(x).text)}</div>` : ''}</a>`).join('');
+      ${x.id === state.sel ? `<div class="bar" aria-hidden="true"><i style="width:${progressOf(x)}%"></i></div>` : ''}${q && !norm(x.name).includes(q) && !meta(x).includes(q) ? `<div class="hit mute">Tarea: ${esc(taskHit(x).text)}</div>` : ''}</a>`).join('');
 }
 
 export const displayName = () => { const pr = state.profile || {}; return [pr.firstName, pr.lastName].filter(Boolean).join(' ') || state.user; };
@@ -138,17 +152,23 @@ export function render() {
   $app.innerHTML = `<div class="layout ${p ? 'has-sel' : ''} ${state.menu ? 'menu-open' : ''}"><aside class="side">
     ${brand}
     <div class="plist" id="plist">
-      <a class="item ${!p && !state.today ? 'active' : ''}" href="#" data-nav ${!p && !state.today ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('grid')}Resumen</span></div></a>
-      <a class="item ${state.account ? 'active' : ''}" href="#perfil" data-nav ${state.account ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('shield')}Mi perfil</span></div></a>
-      <a class="item ${state.today ? 'active' : ''}" href="#hoy" data-nav ${state.today ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('clock')}Hoy</span>${dueTasks().length ? `<span class="pc">${dueTasks().length}</span>` : ''}</div></a>
-      <div class="navlabel"><span>Proyectos (${state.projects.length})</span><button type="button" class="primary sm" data-a="newp">${ico('plus')}Nuevo</button></div>
-      ${state.projects.length ? `<input type="search" id="q" class="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" value="${esc(state.q)}">` : ''}
+      <nav class="pnav" aria-label="Principal">
+        <a class="item ${!p && !state.today && !state.account ? 'active' : ''}" href="#" data-nav ${!p && !state.today && !state.account ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('grid')}Resumen</span></div></a>
+        <a class="item ${state.today ? 'active' : ''}" href="#hoy" data-nav ${state.today ? 'aria-current="page"' : ''}><div class="l1"><span class="nm home">${ico('clock')}Hoy</span>${dueTasks().length ? `<span class="pc">${dueTasks().length}</span>` : ''}</div></a>
+      </nav>
+      <div class="navlabel"><span>Proyectos (${state.projects.length})</span><button type="button" class="primary sm" data-a="newp" aria-label="Nuevo proyecto" title="Nuevo proyecto">${ico('plus')}</button></div>
+      ${state.projects.length ? `<div class="searchrow"><input type="search" id="q" class="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" value="${esc(state.q)}">${filterBtnHtml()}</div>` : ''}
       ${filtersHtml()}
       <div id="plist-items">${plistItems()}</div>
     </div>
-    <div class="sidefoot"><a class="who" href="#perfil" data-nav title="Mi perfil"><span class="avatar" aria-hidden="true">${esc([...String(displayName() || '?')][0].toUpperCase())}</span><span class="wname">${esc(displayName())}</span></a><div class="footacts">
+    <div class="sidefoot">
       ${p ? `<button type="button" class="sm only-m" data-a="menu" aria-expanded="${state.menu}" aria-controls="plist">${ico('folder')}Proyectos</button>` : ''}
-      <button type="button" class="sm" data-a="logout">${ico('logout')}Salir</button></div></div>
+      <div class="acct"><button type="button" class="who ${state.account ? 'active' : ''}" id="acct-btn" data-a="acct" aria-haspopup="menu" aria-expanded="${!!state.acctOpen}" aria-controls="acct-menu" aria-label="Cuenta de ${esc(displayName())}"><span class="avatar" aria-hidden="true">${esc([...String(displayName() || '?')][0].toUpperCase())}</span><span class="wname">${esc(displayName())}</span>${ico('chev', 'wchev')}</button>
+        <div class="acct-menu" id="acct-menu" role="menu" aria-label="Cuenta" ${state.acctOpen ? '' : 'hidden'}>
+          <a role="menuitem" class="mi ${state.account ? 'active' : ''}" href="#perfil" data-nav ${state.account ? 'aria-current="page"' : ''}>${ico('shield')}Mi perfil</a>
+          <button type="button" role="menuitem" class="mi" data-a="logout">${ico('logout')}Salir</button>
+        </div></div>
+    </div>
   </aside><main class="main">${p ? detail(p) : state.account ? profileView() : state.today ? todayView() : dashboard()}</main></div>`;
   refocus(key);
 }

@@ -72,9 +72,16 @@ label.chk { display:flex; gap:8px; align-items:center; color:var(--text); font-s
 .item { display:block; color:inherit; padding:9px 10px; border-radius:11px; cursor:pointer; margin-bottom:2px; border:1px solid transparent; }
 .item:hover,.meter:hover,.alert:hover,.act:hover,a.mute.back:hover { text-decoration:none; }
 .item .nm.home { display:flex; align-items:center; gap:9px; }
-.search { margin:2px 0 8px; padding:7px 10px; font-size:13px; }
+.search { margin:0; padding:7px 10px; font-size:13px; flex:1; min-width:0; }
+.searchrow { display:flex; gap:6px; align-items:stretch; margin:2px 0 8px; }
+.navlabel .sm { min-width:32px; min-height:30px; padding:4px 8px; }
+.filt-btn { position:relative; flex:none; min-width:36px; } .filt-btn.on { border-color:var(--acc); color:var(--text); }
+.fcount { position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--grad-btn); color:var(--acc-ink); font-size:10px; line-height:16px; font-weight:700; text-align:center; }
+.filters[hidden],.acct-menu[hidden],.fcount[hidden],.linkbtn[hidden] { display:none; }
+.linkbtn { align-self:flex-start; background:none; border:0; padding:4px 2px; min-height:0; color:var(--link); font-size:13px; text-decoration:underline; cursor:pointer; box-shadow:none; }
 .item:hover { background:var(--panel2); }
-.plist > a.item { margin-bottom:6px; } /* Resumen, Mi perfil y Hoy: más aire entre sí */
+.plist { flex:1 1 auto; min-height:0; overflow:auto; padding:4px 4px 0 0; } /* el pie con la cuenta siempre visible */
+.pnav > a.item { margin-bottom:4px; } /* Resumen y Hoy */
 .item.active { background:var(--panel2); border-color:var(--line2); }
 .item .l1 { display:flex; align-items:center; gap:9px; min-width:0; }
 .item .nm { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:550; }
@@ -84,14 +91,18 @@ label.chk { display:flex; gap:8px; align-items:center; color:var(--text); font-s
 .s-desarrollo{--c:var(--st-desarrollo)} .s-pausado{--c:var(--st-pausado)} .s-produccion{--c:var(--st-produccion)} .s-terminado{--c:var(--st-terminado)} .s-idea{--c:var(--st-idea)}
 .dot[class*="s-"] { background:var(--c); }
 .sidefoot { margin-top:auto; padding:14px 4px 0; display:flex; flex-direction:column; gap:14px; border-top:1px solid var(--line); }
-.sidefoot .who { display:flex; align-items:center; gap:10px; min-width:0; padding:0 4px; }
+.sidefoot .acct { position:relative; }
+.sidefoot .who { display:flex; align-items:center; gap:10px; min-width:0; width:100%; min-height:44px; padding:4px 8px 4px 6px; background:transparent; border:1px solid transparent; border-radius:12px; color:var(--text); text-align:left; cursor:pointer; }
+.sidefoot .who:hover,.sidefoot .who.active { background:var(--panel2); } .sidefoot .who.active { border-color:var(--line2); }
 .sidefoot .avatar { flex:none; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:var(--grad-btn); color:var(--acc-ink); font-weight:700; font-size:14px; }
-.sidefoot .wname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:500; }
-.sidefoot a.who { color:inherit; text-decoration:none; border-radius:10px; } .sidefoot a.who:hover { background:var(--panel2); }
+.sidefoot .wname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:500; }
+.sidefoot .wchev { flex:none; color:var(--mute); transition:transform .15s; } .sidefoot .who[aria-expanded="true"] .wchev { transform:rotate(180deg); }
+.acct-menu { position:absolute; left:0; right:0; bottom:calc(100% + 6px); z-index:30; background:var(--panel); border:1px solid var(--line2); border-radius:12px; padding:6px; box-shadow:0 10px 30px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:2px; }
+.acct-menu .mi { display:flex; align-items:center; gap:9px; width:100%; min-height:40px; padding:8px 10px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--text); font:inherit; font-size:14px; text-align:left; text-decoration:none; cursor:pointer; }
+.acct-menu button.mi { justify-content:flex-start; box-shadow:none; }
+.acct-menu .mi:hover,.acct-menu .mi.active { background:var(--panel2); text-decoration:none; } .acct-menu .mi .i { color:var(--acc2); }
 .prow { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:9px 0; border-top:1px solid var(--line); } .prow:first-of-type { border-top:0; }
-.footacts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.footacts button.sm { min-height:34px; padding:6px 8px; font-size:13px; min-width:0; }
-.footacts .only-m { display:none; }
+.sidefoot .only-m { display:none; }
 .main { padding:28px 36px 48px; max-width:1100px; width:100%; }
 
 .bar { height:6px; background:var(--track); border-radius:4px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--line2); }
@@ -182,10 +193,13 @@ button.tgbtn .i { transition:transform .12s; } button.tgbtn .i.rot { transform:r
 .toast.bad { border-left-color:var(--bad); } .toast.good .i { color:var(--ok); } .toast.bad .i { color:var(--bad); } .toast button { margin-left:4px; flex:none; }
 
 @media (max-width:860px) {
-  .layout { grid-template-columns:1fr; }
+  .layout { grid-template-columns:minmax(0,1fr); }
   .side { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); flex-direction:row; flex-wrap:wrap; align-items:center; padding:10px 12px; gap:8px; overflow:visible; }
   .side .brand { padding:0 4px; flex:1; min-width:0; } .side .logo { width:34px; height:34px; }
-  .sidefoot { order:2; margin:0; padding:0; border:0; flex-direction:row; } .sidefoot .who, .footacts .flbl { display:none; } .footacts { display:flex; gap:8px; } .footacts .only-m { display:inline-flex; }
+  .sidefoot { order:2; margin:0; padding:0; border:0; flex-direction:row; align-items:center; gap:8px; } .sidefoot .only-m { display:inline-flex; }
+  .sidefoot .who { width:44px; min-height:44px; padding:5px; justify-content:center; } .sidefoot .wname,.sidefoot .wchev { display:none; }
+  .acct-menu { bottom:auto; top:calc(100% + 8px); left:auto; right:0; min-width:190px; }
+  .filt-btn { min-width:44px; } .searchrow .search { min-height:44px; } .navlabel .sm { min-width:44px; min-height:40px; }
   .plist { order:3; width:100%; display:none; max-height:55vh; overflow:auto; padding-top:4px; }
   .layout:not(.has-sel) .plist, .layout.menu-open .plist { display:block; }
   .only-m { display:inline-flex; }

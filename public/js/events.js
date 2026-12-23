@@ -1,10 +1,11 @@
-import { actions, tOp, uploadFiles } from './actions.js';
+import { actions, setAcct, tOp, uploadFiles } from './actions.js';
 import { idFromHref, navigate, refresh } from './nav.js';
 import { current, state } from './state.js';
 import { fail, focusKey, layers, trapTab } from './ui.js';
-import { plistItems, render, tasksHtml } from './views.js';
+import { plistItems, render, syncFilters, tasksHtml } from './views.js';
 
 document.addEventListener('click', (e) => {
+  if (state.acctOpen && !e.target.closest('#acct-btn')) setAcct(false); // clic fuera o en una opción: cierra el menú de cuenta
   const nav = e.target.closest('a[data-nav]');
   if (nav && e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) { e.preventDefault(); navigate(idFromHref(nav.getAttribute('href'))); return; }
   const el = e.target.closest('[data-a]');
@@ -14,7 +15,7 @@ document.addEventListener('change', async (e) => {
   const el = e.target;
   if (el.id === 'pf-input') { const files = [...el.files]; el.value = ''; uploadFiles(files); return; }
   const fk = { 'f-status': 'fs', 'f-client': 'fc', 'f-tag': 'ft' }[el.id];
-  if (fk) { state[fk] = el.value; document.getElementById('plist-items').innerHTML = plistItems(); return; }
+  if (fk) { state[fk] = el.value; document.getElementById('plist-items').innerHTML = plistItems(); syncFilters(); return; }
   if (!el.matches || !el.matches('[data-a="ts"]')) return;
   state.fk = focusKey(el);
   document.querySelectorAll('[data-a="ts"]').forEach((x) => (x.disabled = true)); // evita clics a mitad de guardado
@@ -94,6 +95,14 @@ document.addEventListener('input', (e) => {
   if (e.target.id !== 'q') return;
   state.q = e.target.value; document.getElementById('plist-items').innerHTML = plistItems();
 });
+// Menú de cuenta: flechas entre opciones, Esc cierra y devuelve el foco al botón; Tab fuera lo cierra
+document.addEventListener('keydown', (e) => {
+  if (!state.acctOpen || layers.length) return;
+  const items = [...document.querySelectorAll('#acct-menu [role="menuitem"]')], i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); setAcct(false); document.getElementById('acct-btn').focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+});
+document.addEventListener('focusin', (e) => { if (state.acctOpen && !e.target.closest('.acct')) setAcct(false); });
 document.addEventListener('keydown', (e) => {
   const top = layers[layers.length - 1];
   if (top) {

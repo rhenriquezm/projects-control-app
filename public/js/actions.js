@@ -6,7 +6,7 @@ import { MAX_UPLOAD, api, postFile, upload } from './net.js';
 import { current, state, tstate } from './state.js';
 import { confirmDialog, fail, toast, withBusy } from './ui.js';
 import { REVEAL_MS, esc, today } from './util.js';
-import { render, renderLogin } from './views.js';
+import { plistItems, render, renderLogin, syncFilters } from './views.js';
 
 // ---------- Acciones (delegación de eventos) ----------
 export const proj = () => current();
@@ -36,12 +36,25 @@ export async function uploadFiles(files) {
 }
 export const tOp = async (method, url, body) => { await api(method, `projects/${proj().id}/${url}`, body); await refresh(); };
 export const undoToast = (msg, fn) => toast(msg, { ms: 6000, action: { label: 'Deshacer', fn } });
+// Abre/cierra el menú de cuenta sin re-render (solo DOM + estado)
+export function setAcct(open) {
+  state.acctOpen = open;
+  const b = document.getElementById('acct-btn'), m = document.getElementById('acct-menu');
+  if (b) b.setAttribute('aria-expanded', open); if (m) m.hidden = !open;
+}
 export const actions = {
   newp() {
     modal('Nuevo proyecto', NEW_FIELDS(), { status: 'idea' }, async (v) => { const np = await api('POST', 'projects', v); await refresh(); navigate(np.id); },
       { extra: '<div class="help">El resto de los datos (descripción, URLs, notas) se completan con «Editar».</div>' });
   },
   menu() { state.menu = !state.menu; render(); },
+  // Panel de filtros y menú de cuenta: se alternan sin re-render para no perder el foco
+  filt(el) { state.filtersOpen = !state.filtersOpen; el.setAttribute('aria-expanded', state.filtersOpen); document.getElementById('filters-panel').hidden = !state.filtersOpen; },
+  fclear() {
+    state.fs = state.fc = state.ft = ''; ['f-status', 'f-client', 'f-tag'].forEach((id) => { const s = document.getElementById(id); if (s) s.value = ''; });
+    document.getElementById('plist-items').innerHTML = plistItems(); syncFilters(); document.getElementById('f-status').focus();
+  },
+  acct(el) { setAcct(!state.acctOpen); if (state.acctOpen) document.querySelector('#acct-menu [role="menuitem"]').focus(); },
   chpw() {
     modal('Cambiar contraseña', [
       { k: 'currentPassword', l: 'Contraseña actual', t: 'password', ac: 'current-password', req: true },
