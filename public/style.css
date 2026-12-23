@@ -73,9 +73,10 @@ label.chk { display:flex; gap:8px; align-items:center; color:var(--text); font-s
 .item:hover,.meter:hover,.alert:hover,.act:hover,a.mute.back:hover { text-decoration:none; }
 .item .nm.home { display:flex; align-items:center; gap:9px; }
 .search { margin:0; padding:7px 10px; font-size:13px; flex:1; min-width:0; }
-.searchrow { display:flex; gap:6px; align-items:stretch; margin:2px 0 8px; }
-.navlabel .sm { min-width:32px; min-height:30px; padding:4px 8px; }
-.filt-btn { position:relative; flex:none; min-width:36px; } .filt-btn.on { border-color:var(--acc); color:var(--text); }
+.searchrow { display:flex; gap:6px; align-items:stretch; margin:0 0 6px; padding:3px; } /* holgura para que el aro de foco no se recorte */
+.navlabel { padding-right:3px; }
+.navlabel .sm { width:36px; min-width:36px; height:36px; min-height:36px; padding:0; justify-content:center; }
+.filt-btn { position:relative; flex:none; width:36px; min-width:36px; padding:0; justify-content:center; } .filt-btn.on { border-color:var(--acc); color:var(--text); }
 .fcount { position:absolute; top:-4px; right:-4px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--grad-btn); color:var(--acc-ink); font-size:10px; line-height:16px; font-weight:700; text-align:center; }
 .filters[hidden],.acct-menu[hidden],.fcount[hidden],.linkbtn[hidden] { display:none; }
 .linkbtn { align-self:flex-start; background:none; border:0; padding:4px 2px; min-height:0; color:var(--link); font-size:13px; text-decoration:underline; cursor:pointer; box-shadow:none; }
@@ -199,7 +200,7 @@ button.tgbtn .i { transition:transform .12s; } button.tgbtn .i.rot { transform:r
   .sidefoot { order:2; margin:0; padding:0; border:0; flex-direction:row; align-items:center; gap:8px; } .sidefoot .only-m { display:inline-flex; }
   .sidefoot .who { width:44px; min-height:44px; padding:5px; justify-content:center; } .sidefoot .wname,.sidefoot .wchev { display:none; }
   .acct-menu { bottom:auto; top:calc(100% + 8px); left:auto; right:0; min-width:190px; }
-  .filt-btn { min-width:44px; } .searchrow .search { min-height:44px; } .navlabel .sm { min-width:44px; min-height:40px; }
+  .filt-btn { width:44px; min-width:44px; } .searchrow .search { min-height:44px; } .navlabel .sm { width:44px; min-width:44px; height:44px; min-height:44px; }
   .plist { order:3; width:100%; display:none; max-height:55vh; overflow:auto; padding-top:4px; }
   .layout:not(.has-sel) .plist, .layout.menu-open .plist { display:block; }
   .only-m { display:inline-flex; }
